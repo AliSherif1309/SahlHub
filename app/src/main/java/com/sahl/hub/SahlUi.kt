@@ -467,6 +467,122 @@ object SahlUi {
         return d
     }
 
+    /** Custom Sahl bottom sheet dialog with rounded top corners and subtle drag handle. */
+    fun bottomSheetDialog(ctx: Context, p: Palette, content: View): Dialog {
+        val d = Dialog(ctx)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val outer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = if (isArabic(ctx)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            val radii = floatArrayOf(
+                dp(ctx, 26).toFloat(), dp(ctx, 26).toFloat(),
+                dp(ctx, 26).toFloat(), dp(ctx, 26).toFloat(),
+                0f, 0f, 0f, 0f,
+            )
+            background = GradientDrawable().apply {
+                setColor(p.surface)
+                cornerRadii = radii
+                setStroke(dp(ctx, 1), if (p.dark) 0x55E5BC54 else p.ring)
+            }
+            setPadding(dp(ctx, 20), dp(ctx, 10), dp(ctx, 20), dp(ctx, 22))
+        }
+
+        // Handle bar
+        val handle = View(ctx).apply {
+            background = shape(if (p.dark) 0x55E5BC54 else p.ring, dp(ctx, 3))
+            layoutParams = LinearLayout.LayoutParams(dp(ctx, 42), dp(ctx, 4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(ctx, 14)
+            }
+        }
+        outer.addView(handle)
+
+        val scroll = ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            addView(content)
+        }
+        outer.addView(scroll)
+        applyFont(outer)
+
+        val maxHeight = (ctx.resources.displayMetrics.heightPixels * 0.86f).toInt()
+        val wrapper = FrameLayout(ctx).apply {
+            addView(outer, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        d.setContentView(wrapper)
+        d.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            setLayout(MATCH_PARENT, WRAP_CONTENT)
+            attributes = attributes.apply {
+                dimAmount = 0.56f
+            }
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            if (Build.VERSION.SDK_INT >= 30) {
+                decorView.setOnApplyWindowInsetsListener { v, insets ->
+                    val nav = insets.getInsets(WindowInsets.Type.navigationBars())
+                    outer.setPadding(dp(ctx, 20), dp(ctx, 10), dp(ctx, 20), dp(ctx, 22) + nav.bottom)
+                    insets
+                }
+            }
+        }
+        wrapper.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (outer.height > maxHeight) {
+                val lp = scroll.layoutParams
+                lp.height = (maxHeight - dp(ctx, 56)).coerceAtLeast(dp(ctx, 220))
+                scroll.layoutParams = lp
+            }
+        }
+        return d
+    }
+
+    /** Custom Sahl rounded checkbox (zero stock CheckBox widget). */
+    class CustomCheckbox(
+        ctx: Context,
+        private val p: Palette,
+        initial: Boolean,
+        private val onChange: (Boolean) -> Unit,
+    ) : FrameLayout(ctx) {
+        var checked: Boolean = initial
+            private set
+
+        private val size = dp(ctx, 24)
+        private val icon = ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_check)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            layoutParams = LayoutParams(dp(ctx, 16), dp(ctx, 16), Gravity.CENTER)
+        }
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            isClickable = true
+            isFocusable = true
+            addView(icon)
+            render()
+            setOnClickListener { setChecked(!checked, notify = true) }
+        }
+
+        fun setChecked(value: Boolean, notify: Boolean = false) {
+            if (checked == value) return
+            checked = value
+            render()
+            if (notify) onChange(checked)
+        }
+
+        private fun render() {
+            val r = dp(context, 7)
+            if (checked) {
+                background = shape(GOLD, r, dp(context, 1), GOLD_BRIGHT)
+                icon.imageTintList = ColorStateList.valueOf(EMERALD_DEEP)
+                icon.visibility = View.VISIBLE
+            } else {
+                background = shape(Color.TRANSPARENT, r, dp(context, 2), p.muted)
+                icon.visibility = View.GONE
+            }
+        }
+    }
+
     fun formatSize(ctx: Context, bytes: Long): String {
         if (bytes <= 0L) return ""
         val kb = bytes / 1024.0

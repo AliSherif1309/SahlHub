@@ -27,7 +27,8 @@
     <string name="filter_all">All</string>
     <string name="filter_updates">Updates</string>
     <string name="filter_installed">Installed</string>
-    <string name="filter_available">Discover</string>
+    <string name="filter_available">Available</string>
+    <string name="filter_tv">TV</string>
 
     <!-- Categories -->
     <string name="cat_all">All Categories</string>
@@ -81,7 +82,36 @@
     <string name="err_download_failed">Download failed: %1$s</string>
     <string name="err_no_apk">No compatible APK found in latest release.</string>
 
-    <!-- Details sheet -->
+    <!-- Batch queue & Install All -->
+    <string name="update_all_count">Update All (%1$d)</string>
+    <string name="update_all_sub">Verified updates · Sahl Hub updates last</string>
+    <string name="install_all_count">Install All (%1$d)</string>
+    <string name="install_all_title">Install Sahl Apps</string>
+    <string name="install_all_sub">Choose compatible phone apps to install sequentially.</string>
+    <string name="install_selected_count">Install Selected (%1$d)</string>
+    <string name="select_all">Select all</string>
+    <string name="select_none">Clear</string>
+    <string name="batch_updating_progress">Updating %1$d of %2$d: %3$s…</string>
+    <string name="batch_installing_progress">Installing %1$d of %2$d: %3$s…</string>
+    <string name="batch_phase_verifying">Verifying checksum &amp; Sahl signature…</string>
+    <string name="batch_phase_installing">Installing package…</string>
+    <string name="batch_summary_updated">Updated %1$d of %2$d apps</string>
+    <string name="batch_summary_installed">Installed %1$d of %2$d apps</string>
+    <string name="batch_summary_with_issues">%1$d succeeded · %2$d skipped/failed</string>
+    <string name="batch_summary_cancelled">Queue cancelled · %1$d completed</string>
+    <string name="batch_cancelling">Cancelling…</string>
+    <string name="dismiss">Dismiss</string>
+
+    <!-- Details bottom sheet & quick actions -->
+    <string name="whats_new">What\'s New</string>
+    <string name="action_share">Share</string>
+    <string name="action_app_info">App Info</string>
+    <string name="action_github">GitHub</string>
+    <string name="share_app_text">Get %1$s from Sahl Suite:\n%2$s</string>
+    <string name="details_tech_title">Verification &amp; Details</string>
+    <string name="details_version_label">Version</string>
+    <string name="details_size_label">Size</string>
+    <string name="details_not_installed">Not installed</string>
     <string name="details_package">Package ID</string>
     <string name="details_repo">GitHub Repository</string>
     <string name="details_asset">Selected APK</string>
@@ -139,9 +169,16 @@
     <string name="notif_title_multi">%1$s Sahl app updates available</string>
     <string name="notif_body_multi">%1$s</string>
 
+    <!-- Install permission bottom sheet -->
+    <string name="perm_install_title">Allow App Installs</string>
+    <string name="perm_install_body">Sahl Hub needs permission to install verified Sahl apps on your device. Every APK is checked for SHA-256 integrity and the CN=Sahl Apps signing key before installation.</string>
+    <string name="perm_install_grant">Grant Permission</string>
+    <string name="perm_install_later">Not now</string>
+
     <!-- Empty states & crash -->
     <string name="empty_updates">Everything installed is up to date!</string>
-    <string name="empty_installed">No Sahl apps installed yet. Switch to Discover to install them.</string>
+    <string name="empty_installed">No Sahl apps installed yet. Switch to Available to install them.</string>
+    <string name="empty_tv">No Android TV apps available right now.</string>
     <string name="empty_search">No matching Sahl apps.</string>
     <string name="crash_title">Sahl Hub stopped unexpectedly</string>
     <string name="crash_copy">Copy log</string>

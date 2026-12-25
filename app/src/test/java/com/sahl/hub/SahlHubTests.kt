@@ -371,4 +371,168 @@ class SahlHubTests {
         assertTrue(pkgs.contains("com.sahl.calendar"))
         assertTrue(pkgs.contains("com.sahl.recorder"))
     }
+
+    private fun sampleRelease(repo: String, tag: String = "v2.0", notes: String = "New features"): ReleaseInfo =
+        ReleaseInfo(
+            repo = repo,
+            tagName = tag,
+            releaseName = tag,
+            apkName = "app.apk",
+            apkUrl = "https://github.com/$repo/releases/download/$tag/app.apk",
+            apkSizeBytes = 5_000_000,
+            sha256AssetName = "SHA256SUMS.txt",
+            sha256AssetUrl = "https://github.com/$repo/releases/download/$tag/SHA256SUMS.txt",
+            expectedSha256 = "abcd",
+            releaseNotes = notes,
+            publishedAt = "2026-12-25T12:00:00Z",
+            pageUrl = "https://github.com/$repo/releases/tag/$tag",
+            fetchedAtMs = 1L,
+            etag = null,
+        )
+
+    @Test
+    fun batchQueueOrdering_alwaysSchedulesSahlHubSelfUpdateLast() {
+        val hub = CatalogApp("sahl_hub", "com.sahl.hub", "AliSherif1309/SahlHub", "Sahl Hub", "سهل هب", "", "", "system", "#0B5D4B")
+        val maps = CatalogApp("sahl_maps", "com.sahl.maps", "AliSherif1309/SahlMaps", "Sahl Maps", "خرائط سهل", "", "", "system", "#0B5D4B")
+        val adhan = CatalogApp("sahl_adhan", "com.sahl.adhan", "AliSherif1309/SahlAdhan", "Sahl Adhan", "سهل للأذان", "", "", "islamic", "#0B5D4B")
+        val upToDate = CatalogApp("sahl_notes", "com.sahl.notes", "AliSherif1309/SahlNotes", "Sahl Notes", "ملاحظات سهل", "", "", "productivity", "#0B5D4B")
+
+        val items = listOf(
+            AppEntryState(hub, InstalledInfo(hub.packageName, true, "1.2", 2), sampleRelease(hub.repo, "v1.3")),
+            AppEntryState(maps, InstalledInfo(maps.packageName, true, "1.0", 1), sampleRelease(maps.repo, "v1.1")),
+            AppEntryState(adhan, InstalledInfo(adhan.packageName, true, "1.0", 1), sampleRelease(adhan.repo, "v1.5")),
+            AppEntryState(upToDate, InstalledInfo(upToDate.packageName, true, "2.0", 2), sampleRelease(upToDate.repo, "v2.0")),
+        )
+
+        val ordered = BatchInstallQueue.orderForUpdateBatch(items, selfPackageName = "com.sahl.hub")
+        assertEquals(3, ordered.size)
+        assertEquals("com.sahl.adhan", ordered[0].app.packageName)
+        assertEquals("com.sahl.maps", ordered[1].app.packageName)
+        assertEquals("com.sahl.hub", ordered.last().app.packageName)
+    }
+
+    @Test
+    fun installAll_excludesTvOnlyAppsOnPhonesByDefault() {
+        val tv = CatalogApp("sahl_tv", "com.sahl.tv", "AliSherif1309/SahlTV-Launcher", "Sahl TV", "تلفاز سهل", "", "", "media", "#0B5D4B", isTv = true)
+        val tvByPkg = CatalogApp("sahl_tv_alt", "com.sahl.tv", "AliSherif1309/SahlTV-Alt", "Sahl TV Alt", "تلفاز سهل", "", "", "media", "#0B5D4B", isTv = false)
+        val phoneApp = CatalogApp("sahl_calc", "com.sahl.calc", "AliSherif1309/SahlCalc", "Sahl Calc", "آلة حاسبة", "", "", "productivity", "#0B5D4B")
+        val alreadyInstalled = CatalogApp("sahl_notes", "com.sahl.notes", "AliSherif1309/SahlNotes", "Sahl Notes", "ملاحظات", "", "", "productivity", "#0B5D4B")
+
+        val items = listOf(
+            AppEntryState(tv, InstalledInfo(tv.packageName, false), sampleRelease(tv.repo)),
+            AppEntryState(tvByPkg, InstalledInfo(tvByPkg.packageName, false), sampleRelease(tvByPkg.repo)),
+            AppEntryState(phoneApp, InstalledInfo(phoneApp.packageName, false), sampleRelease(phoneApp.repo)),
+            AppEntryState(alreadyInstalled, InstalledInfo(alreadyInstalled.packageName, true, "1.0", 1), sampleRelease(alreadyInstalled.repo)),
+        )
+
+        val phoneEligible = BatchInstallQueue.eligibleForInstallAll(items, isTvDevice = false)
+        assertEquals(listOf("com.sahl.calc"), phoneEligible.map { it.app.packageName })
+
+        val tvEligible = BatchInstallQueue.eligibleForInstallAll(items, isTvDevice = true)
+        assertEquals(3, tvEligible.size)
+    }
+
+    @Test
+    fun batchQueue_continuesOnPartialFailureAndStopsWhenCancelled() {
+        val a = AppEntryState(
+            CatalogApp("a", "com.sahl.a", "AliSherif1309/SahlA", "A", "أ", "", "", "system", "#0B5D4B"),
+            InstalledInfo("com.sahl.a", true, "1.0", 1),
+            sampleRelease("AliSherif1309/SahlA", "v2.0"),
+        )
+        val b = AppEntryState(
+            CatalogApp("b", "com.sahl.b", "AliSherif1309/SahlB", "B", "ب", "", "", "system", "#0B5D4B"),
+            InstalledInfo("com.sahl.b", true, "1.0", 1),
+            sampleRelease("AliSherif1309/SahlB", "v2.0"),
+        )
+        val c = AppEntryState(
+            CatalogApp("c", "com.sahl.c", "AliSherif1309/SahlC", "C", "ج", "", "", "system", "#0B5D4B"),
+            InstalledInfo("com.sahl.c", true, "1.0", 1),
+            sampleRelease("AliSherif1309/SahlC", "v2.0"),
+        )
+
+        val summary = BatchInstallQueue.runSequential(
+            mode = BatchMode.UPDATE,
+            items = listOf(a, b, c),
+            isCancelled = { false },
+        ) { _, _, item ->
+            if (item.app.packageName == "com.sahl.b") {
+                BatchItemOutcome(item.app.packageName, succeeded = false, errorMessage = "network error")
+            } else {
+                BatchItemOutcome(item.app.packageName, succeeded = true)
+            }
+        }
+        assertFalse(summary.cancelled)
+        assertEquals(3, summary.total)
+        assertEquals(2, summary.succeeded)
+        assertEquals(1, summary.failed)
+        assertEquals(0, summary.skipped)
+
+        var cancelFlag = false
+        val cancelledSummary = BatchInstallQueue.runSequential(
+            mode = BatchMode.UPDATE,
+            items = listOf(a, b, c),
+            isCancelled = { cancelFlag },
+        ) { idx, _, item ->
+            if (idx == 1) cancelFlag = true
+            BatchItemOutcome(item.app.packageName, succeeded = true)
+        }
+        assertTrue(cancelledSummary.cancelled)
+        assertEquals(1, cancelledSummary.succeeded)
+        assertEquals(2, cancelledSummary.skipped)
+    }
+
+    @Test
+    fun filterChipsAndArabicNormalizedSearch_matchAccurately() {
+        val adhan = AppEntryState(
+            CatalogApp("sahl_adhan", "com.sahl.adhan", "AliSherif1309/SahlAdhan", "Sahl Adhan", "سَهْل للأَذَان", "Prayer times", "مواقيت الصلاة", "islamic", "#0B5D4B"),
+            InstalledInfo("com.sahl.adhan", true, "1.0", 1),
+            sampleRelease("AliSherif1309/SahlAdhan", "v1.2"),
+        )
+        val tv = AppEntryState(
+            CatalogApp("sahl_tv", "com.sahl.tv", "AliSherif1309/SahlTV-Launcher", "Sahl TV", "تلفاز سهل", "Smart TV launcher", "واجهة التلفزيون", "media", "#0B5D4B", isTv = true),
+            InstalledInfo("com.sahl.tv", false),
+            sampleRelease("AliSherif1309/SahlTV-Launcher", "v1.0"),
+        )
+
+        // Arabic normalization: alef without hamza + no tashkeel + taa marbuta -> haa
+        assertTrue(BatchInstallQueue.matchesSearchAndFilter(adhan, StoreFilter.ALL, "اذان"))
+        assertTrue(BatchInstallQueue.matchesSearchAndFilter(adhan, StoreFilter.ALL, "أَذَان"))
+        assertTrue(BatchInstallQueue.matchesSearchAndFilter(adhan, StoreFilter.UPDATES, "الصلاه"))
+        assertFalse(BatchInstallQueue.matchesSearchAndFilter(adhan, StoreFilter.AVAILABLE, ""))
+        assertTrue(BatchInstallQueue.matchesSearchAndFilter(adhan, StoreFilter.INSTALLED, "adhan"))
+        assertFalse(BatchInstallQueue.matchesSearchAndFilter(adhan, StoreFilter.TV, ""))
+
+        assertTrue(BatchInstallQueue.matchesSearchAndFilter(tv, StoreFilter.TV, ""))
+        assertTrue(BatchInstallQueue.matchesSearchAndFilter(tv, StoreFilter.AVAILABLE, "واجهة"))
+        assertFalse(BatchInstallQueue.matchesSearchAndFilter(tv, StoreFilter.INSTALLED, ""))
+    }
+
+    @Test
+    fun silentUpdateEligibility_requiresApi31AndMatchingInstaller() {
+        assertTrue(BatchInstallQueue.shouldUseSilentUpdate(sdkInt = 31, installerPackageName = "com.sahl.hub", isUpdate = true))
+        assertTrue(BatchInstallQueue.shouldUseSilentUpdate(sdkInt = 35, installerPackageName = "com.sahl.hub", isUpdate = true))
+        assertFalse(BatchInstallQueue.shouldUseSilentUpdate(sdkInt = 30, installerPackageName = "com.sahl.hub", isUpdate = true))
+        assertFalse(BatchInstallQueue.shouldUseSilentUpdate(sdkInt = 35, installerPackageName = "dev.imranr.obtainium", isUpdate = true))
+        assertFalse(BatchInstallQueue.shouldUseSilentUpdate(sdkInt = 35, installerPackageName = null, isUpdate = true))
+        assertFalse(BatchInstallQueue.shouldUseSilentUpdate(sdkInt = 35, installerPackageName = "com.sahl.hub", isUpdate = false))
+    }
+
+    @Test
+    fun apkCleanupHelper_deletesTemporaryApkSafely() {
+        val temp = File.createTempFile("sahlhub_test_", ".apk")
+        temp.writeText("fake apk payload")
+        assertTrue(temp.exists())
+        assertTrue(ApkDownloaderAndInstaller.cleanupApkFile(temp))
+        assertFalse(temp.exists())
+        assertFalse(ApkDownloaderAndInstaller.cleanupApkFile(temp))
+        assertFalse(ApkDownloaderAndInstaller.cleanupApkFile(null))
+    }
+
+    @Test
+    fun cleanReleaseNotes_stripsTrailingChecksumLine() {
+        val raw = "Added Batch Update Queue\nFixed Arabic search\n\n**SHA-256 (`SahlHub-v1.3.apk`):** `abcd1234`"
+        val cleaned = BatchInstallQueue.cleanReleaseNotes(raw)
+        assertTrue(cleaned.contains("Added Batch Update Queue"))
+        assertFalse(cleaned.contains("SHA-256"))
+    }
 }

@@ -27,7 +27,8 @@
     <string name="filter_all">الكل</string>
     <string name="filter_updates">التحديثات</string>
     <string name="filter_installed">المثبّتة</string>
-    <string name="filter_available">استكشاف</string>
+    <string name="filter_available">متاح</string>
+    <string name="filter_tv">التلفزيون</string>
 
     <!-- Categories -->
     <string name="cat_all">كل الفئات</string>
@@ -81,7 +82,36 @@
     <string name="err_download_failed">فشل التنزيل: %1$s</string>
     <string name="err_no_apk">لم يتم العثور على ملف APK متوافق في أحدث إصدار.</string>
 
-    <!-- Details sheet -->
+    <!-- Batch queue & Install All -->
+    <string name="update_all_count">تحديث الكل (%1$d)</string>
+    <string name="update_all_sub">تحديثات موثّقة · يُحدَّث سهل هب أخيرًا</string>
+    <string name="install_all_count">تثبيت الكل (%1$d)</string>
+    <string name="install_all_title">تثبيت تطبيقات سهل</string>
+    <string name="install_all_sub">اختر التطبيقات المتوافقة لتثبيتها بالتتابع.</string>
+    <string name="install_selected_count">تثبيت المحدد (%1$d)</string>
+    <string name="select_all">تحديد الكل</string>
+    <string name="select_none">إلغاء التحديد</string>
+    <string name="batch_updating_progress">جارٍ التحديث %1$d من %2$d: %3$s…</string>
+    <string name="batch_installing_progress">جارٍ التثبيت %1$d من %2$d: %3$s…</string>
+    <string name="batch_phase_verifying">جارٍ التحقق من البصمة وتوقيع سهل…</string>
+    <string name="batch_phase_installing">جارٍ تثبيت الحزمة…</string>
+    <string name="batch_summary_updated">تم تحديث %1$d من %2$d تطبيق</string>
+    <string name="batch_summary_installed">تم تثبيت %1$d من %2$d تطبيق</string>
+    <string name="batch_summary_with_issues">نجح %1$d · تخطّي أو تعذّر %2$d</string>
+    <string name="batch_summary_cancelled">تم إلغاء القائمة · اكتمل %1$d</string>
+    <string name="batch_cancelling">جارٍ الإلغاء…</string>
+    <string name="dismiss">إخفاء</string>
+
+    <!-- Details bottom sheet & quick actions -->
+    <string name="whats_new">ما الجديد</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_app_info">معلومات التطبيق</string>
+    <string name="action_github">GitHub</string>
+    <string name="share_app_text">احصل على %1$s من تطبيقات سهل:\n%2$s</string>
+    <string name="details_tech_title">التحقق والتفاصيل</string>
+    <string name="details_version_label">الإصدار</string>
+    <string name="details_size_label">الحجم</string>
+    <string name="details_not_installed">غير مثبّت</string>
     <string name="details_package">معرّف الحزمة</string>
     <string name="details_repo">مستودع GitHub</string>
     <string name="details_asset">ملف APK المختار</string>
@@ -139,9 +169,16 @@
     <string name="notif_title_multi">يتوفر %1$s تحديث لتطبيقات سهل</string>
     <string name="notif_body_multi">%1$s</string>
 
+    <!-- Install permission bottom sheet -->
+    <string name="perm_install_title">السماح بتثبيت التطبيقات</string>
+    <string name="perm_install_body">يحتاج سهل هب إلى صلاحية تثبيت التطبيقات لتثبيت وتحديث تطبيقات سهل الموثّقة. يتم التحقق من بصمة SHA-256 ومفتاح التوقيع CN=Sahl Apps قبل كل تثبيت.</string>
+    <string name="perm_install_grant">منح الصلاحية</string>
+    <string name="perm_install_later">ليس الآن</string>
+
     <!-- Empty states & crash -->
     <string name="empty_updates">جميع التطبيقات المثبّتة محدّثة!</string>
-    <string name="empty_installed">لا توجد تطبيقات سهل مثبّتة بعد. انتقل إلى استكشاف لتثبيتها.</string>
+    <string name="empty_installed">لا توجد تطبيقات سهل مثبّتة بعد. انتقل إلى متاح لتثبيتها.</string>
+    <string name="empty_tv">لا توجد تطبيقات تلفاز متاحة حاليًا.</string>
     <string name="empty_search">لا توجد تطبيقات مطابقة.</string>
     <string name="crash_title">توقف سهل هب بشكل غير متوقع</string>
     <string name="crash_copy">نسخ السجل</string>
