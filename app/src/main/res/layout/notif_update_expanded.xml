@@ -18,7 +18,7 @@
         android:fontFamily="@font/thmanyah"
         android:maxLines="1"
         android:textAlignment="viewStart"
-        android:textColor="#F5C84C"
+        android:textColor="#E2C25B"
         android:textDirection="firstStrong"
         android:textSize="11.5sp"
         android:textStyle="bold" />
@@ -42,7 +42,7 @@
             android:paddingTop="3dp"
             android:paddingEnd="9dp"
             android:paddingBottom="3dp"
-            android:textColor="#F5C84C"
+            android:textColor="#E2C25B"
             android:textSize="15sp"
             android:textStyle="bold" />
 

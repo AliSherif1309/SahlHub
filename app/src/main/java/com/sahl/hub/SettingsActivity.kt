@@ -51,7 +51,7 @@ class SettingsActivity : SahlActivity() {
         }
 
         fun sectionHeader(title: String) {
-            body.addView(SahlUi.label(this, title, p, 12.5f, bold = true, color = p.goldInk).apply {
+            body.addView(SahlUi.label(this, title, p, 12.5f, bold = true, color = p.green).apply {
                 setPadding(dp(4), dp(14), dp(4), dp(8))
             })
         }

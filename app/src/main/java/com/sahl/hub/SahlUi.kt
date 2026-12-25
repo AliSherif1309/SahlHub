@@ -33,17 +33,20 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Pure-platform Sahl UI design kit aligned with SahlAdhan & SahlTasks:
- * dark-emerald (`#091E18` / `#0E2A22`), Sahl Emerald (`#0B5D4B`), Sahl Gold (`#E5BC54`),
+ * Pure-platform Sahl UI design kit aligned with the canonical classic SahlOS palette
+ * (`SahlAdhan` & `SahlTasks`): neutral dark-slate charcoal (`#0F1715` / `#18221F` / `#1E2925`),
+ * Sahl Emerald (`#1E8A70` dark / `#0B5D4B` light), restrained Sahl Gold (`#E2C25B` / `#D4AF37`),
  * offline `Thmanyah` font (`R.font.thmanyah`), and custom Sahl pill toggles.
  */
 object SahlUi {
     const val EMERALD = 0xFF0B5D4B.toInt()
+    const val EMERALD_DARK = 0xFF0A2A23.toInt()
+    const val EMERALD_DARK_LIGHT = 0xFF073D32.toInt()
     const val EMERALD_DEEP = 0xFF0F1715.toInt()
     const val EMERALD_CARD = 0xFF18221F.toInt()
     const val EMERALD_LIGHT = 0xFF1E8A70.toInt()
     const val GOLD = 0xFFE2C25B.toInt()
-    const val GOLD_BRIGHT = 0xFFF5C84C.toInt()
+    const val GOLD_LIGHT_MODE = 0xFFD4AF37.toInt()
 
     const val INTERVAL_OFF = 0L
     const val INTERVAL_12H = 12L
@@ -58,17 +61,18 @@ object SahlUi {
     private var cachedBold: Typeface? = null
 
     class Palette(val dark: Boolean) {
-        val bg = if (dark) EMERALD_DEEP else 0xFFF4F1EA.toInt()
+        val bg = if (dark) EMERALD_DEEP else 0xFFF7F5EE.toInt()
         val surface = if (dark) EMERALD_CARD else 0xFFFFFFFF.toInt()
         val surfaceAlt = if (dark) 0xFF1E2925.toInt() else 0xFFF9F7F2.toInt()
-        val ink = if (dark) 0xFFEDEBE4.toInt() else 0xFF1D2421.toInt()
-        val muted = if (dark) 0xFF9BA8A3.toInt() else 0xFF68716C.toInt()
+        val ink = if (dark) 0xFFEDEBE4.toInt() else 0xFF1B2A26.toInt()
+        val muted = if (dark) 0xFF9BA8A3.toInt() else 0xFF5E6B66.toInt()
         val ring = if (dark) 0xFF2A3531.toInt() else 0xFFDDD8CC.toInt()
         val green = if (dark) EMERALD_LIGHT else EMERALD
         val greenSoft = if (dark) 0xFF16342A.toInt() else 0xFFE2F2EA.toInt()
         val primaryFill = if (dark) EMERALD_LIGHT else EMERALD
-        val gold = GOLD
-        val goldInk = if (dark) GOLD_BRIGHT else 0xFF8A6807.toInt()
+        val switchOffTrack = if (dark) 0xFF2B3A35.toInt() else 0xFFD5DCD9.toInt()
+        val gold = if (dark) GOLD else GOLD_LIGHT_MODE
+        val goldInk = if (dark) GOLD else 0xFF8A6807.toInt()
         val goldSoft = if (dark) 0xFF3A3015.toInt() else 0xFFFFF4D6.toInt()
         val orange = if (dark) 0xFFE7A15B.toInt() else 0xFFB5621A.toInt()
         val blue = if (dark) 0xFF7FA8E8.toInt() else 0xFF3A6CB5.toInt()
@@ -151,6 +155,8 @@ object SahlUi {
     fun palette(ctx: Context): Palette = Palette(isDark(ctx))
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density + 0.5f).toInt()
+
+    fun dpf(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density + 0.5f).toInt()
 
     fun thmanyah(ctx: Context, bold: Boolean = false): Typeface? = runCatching {
         if (bold) {
@@ -400,10 +406,11 @@ object SahlUi {
         }
 
         private fun renderState(animate: Boolean) {
-            val trackFill = if (checked) p.green else p.surfaceAlt
+            val trackFill = if (checked) p.primaryFill else p.switchOffTrack
             val trackStroke = if (checked) p.gold else p.ring
-            background = shape(trackFill, trackH / 2, dp(context, 1), trackStroke)
-            thumb.background = oval(if (checked) GOLD_BRIGHT else p.muted)
+            val strokePx = if (checked) dpf(context, 1.5f) else dp(context, 1)
+            background = shape(trackFill, trackH / 2, strokePx, trackStroke)
+            thumb.background = oval(Color.WHITE)
 
             val rtl = isArabic(context)
             val travel = (trackW - thumbSize - pad * 2).toFloat()
@@ -483,14 +490,14 @@ object SahlUi {
             background = GradientDrawable().apply {
                 setColor(p.surface)
                 cornerRadii = radii
-                setStroke(dp(ctx, 1), if (p.dark) 0x55E5BC54 else p.ring)
+                setStroke(dp(ctx, 1), p.ring)
             }
             setPadding(dp(ctx, 20), dp(ctx, 10), dp(ctx, 20), dp(ctx, 22))
         }
 
         // Handle bar
         val handle = View(ctx).apply {
-            background = shape(if (p.dark) 0x55E5BC54 else p.ring, dp(ctx, 3))
+            background = shape(p.ring, dp(ctx, 3))
             layoutParams = LinearLayout.LayoutParams(dp(ctx, 42), dp(ctx, 4)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 bottomMargin = dp(ctx, 14)
@@ -573,8 +580,8 @@ object SahlUi {
         private fun render() {
             val r = dp(context, 7)
             if (checked) {
-                background = shape(GOLD, r, dp(context, 1), GOLD_BRIGHT)
-                icon.imageTintList = ColorStateList.valueOf(EMERALD_DEEP)
+                background = shape(p.primaryFill, r, dpf(context, 1.3f), p.gold)
+                icon.imageTintList = ColorStateList.valueOf(Color.WHITE)
                 icon.visibility = View.VISIBLE
             } else {
                 background = shape(Color.TRANSPARENT, r, dp(context, 2), p.muted)

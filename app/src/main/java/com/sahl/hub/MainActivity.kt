@@ -148,14 +148,14 @@ class MainActivity : SahlActivity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
         }
 
-        // Hero Status Card (Sahl Emerald + Gold border)
+        // Hero Status Card (Sahl Emerald + subtle border)
         val heroCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = SahlUi.shape(
                 if (p.dark) SahlUi.EMERALD_CARD else SahlUi.EMERALD,
                 dp(20),
                 dp(1),
-                if (p.dark) 0x66E5BC54 else Color.TRANSPARENT,
+                if (p.dark) p.ring else Color.TRANSPARENT,
             )
             setPadding(dp(18), dp(16), dp(18), dp(16))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
@@ -180,12 +180,10 @@ class MainActivity : SahlActivity() {
             getString(R.string.check_now),
             primary = true,
             p = p,
-            fillOverride = SahlUi.GOLD,
             compact = true,
         ) {
             refreshAll(syncRemoteCatalog = true)
         }.apply {
-            setTextColor(0xFF091E18.toInt())
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) }
         }
         heroHeader.addView(heroTextCol)
@@ -194,8 +192,8 @@ class MainActivity : SahlActivity() {
 
         heroProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
-            progressTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
-            indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
+            progressTintList = ColorStateList.valueOf(SahlUi.GOLD)
+            indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(6)).apply { topMargin = dp(10) }
             visibility = View.GONE
         }
@@ -460,10 +458,10 @@ class MainActivity : SahlActivity() {
                 batchCancelled.set(true)
                 renderBatchArea()
             }.apply {
-                setTextColor(SahlUi.GOLD_BRIGHT)
+                setTextColor(Color.WHITE)
                 background = SahlUi.ripple(
-                    SahlUi.shape(Color.TRANSPARENT, dp(18), dp(1), 0x99E5BC54.toInt()),
-                    SahlUi.GOLD,
+                    SahlUi.shape(Color.TRANSPARENT, dp(18), dp(1), 0x66FFFFFF),
+                    Color.WHITE,
                     dp(18),
                 )
             }
@@ -474,8 +472,8 @@ class MainActivity : SahlActivity() {
                 max = 100
                 isIndeterminate = progress.percent < 0
                 if (progress.percent >= 0) this.progress = progress.percent
-                progressTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
-                indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
+                progressTintList = ColorStateList.valueOf(SahlUi.GOLD)
+                indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD)
                 layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(7)).apply { topMargin = dp(10) }
             }
             card.addView(bar)
@@ -528,14 +526,14 @@ class MainActivity : SahlActivity() {
         val isTv = ApkDownloaderAndInstaller.isTvDevice(this)
         val installable = BatchInstallQueue.eligibleForInstallAll(visible, isTvDevice = isTv, arabic = arabic)
 
-        // 3. Sleek Sahl Gold "Update All" Banner (2+ available updates)
+        // 3. Sleek Sahl Emerald "Update All" Banner (2+ available updates)
         if (updatable.size >= 2) {
             val banner = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = SahlUi.ripple(
-                    SahlUi.shape(SahlUi.GOLD, dp(18)),
-                    SahlUi.EMERALD_DEEP,
+                    SahlUi.shape(p.primaryFill, dp(18)),
+                    Color.WHITE,
                     dp(18),
                 )
                 setPadding(dp(16), dp(12), dp(14), dp(12))
@@ -546,7 +544,7 @@ class MainActivity : SahlActivity() {
             }
             val icon = ImageView(this).apply {
                 setImageResource(R.drawable.ic_download)
-                imageTintList = ColorStateList.valueOf(SahlUi.EMERALD_DEEP)
+                imageTintList = ColorStateList.valueOf(Color.WHITE)
                 layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(10) }
             }
             val col = LinearLayout(this).apply {
@@ -559,14 +557,14 @@ class MainActivity : SahlActivity() {
                 p,
                 15f,
                 bold = true,
-                color = SahlUi.EMERALD_DEEP,
+                color = Color.WHITE,
             ))
             col.addView(SahlUi.label(
                 this,
                 getString(R.string.update_all_sub),
                 p,
                 11.5f,
-                color = 0xFF1F3E34.toInt(),
+                color = 0xFFD9ECE5.toInt(),
             ))
             banner.addView(icon)
             banner.addView(col)
@@ -589,10 +587,10 @@ class MainActivity : SahlActivity() {
             ) {
                 showInstallAllSheet(installable)
             }.apply {
-                setTextColor(if (p.dark) SahlUi.GOLD_BRIGHT else p.green)
+                setTextColor(p.green)
                 background = SahlUi.ripple(
-                    SahlUi.shape(p.surface, dp(18), dp(1), if (p.dark) 0x66E5BC54 else p.ring),
-                    p.gold,
+                    SahlUi.shape(p.greenSoft, dp(18), dp(1), p.green),
+                    p.green,
                     dp(18),
                 )
             }
@@ -916,7 +914,7 @@ class MainActivity : SahlActivity() {
             .uppercase()
         return FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(size, size)
-            background = SahlUi.shape(accent, dp(14), dp(1), 0x55E5BC54)
+            background = SahlUi.shape(accent, dp(14), dp(1), if (p.dark) p.ring else 0x22000000)
             addView(TextView(context).apply {
                 text = initial
                 textSize = 15f
@@ -943,11 +941,10 @@ class MainActivity : SahlActivity() {
                     getString(R.string.update),
                     primary = true,
                     p = p,
-                    fillOverride = SahlUi.GOLD,
                     compact = true,
                 ) {
                     requestSingleOrPermission(state.app, rel, isUpdate = true)
-                }.apply { setTextColor(0xFF091E18.toInt()) }
+                }
             }
             !state.installed.isInstalled && rel != null -> {
                 SahlUi.pillButton(
@@ -1094,12 +1091,10 @@ class MainActivity : SahlActivity() {
                 primaryLabel,
                 primary = true,
                 p = p,
-                fillOverride = SahlUi.GOLD,
             ) {
                 dialog.dismiss()
                 requestSingleOrPermission(app, rel, isUpdate = state.installed.isInstalled)
             }.apply {
-                setTextColor(SahlUi.EMERALD_DEEP)
                 layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f)
             })
         }
@@ -1151,7 +1146,7 @@ class MainActivity : SahlActivity() {
 
         // What's New section
         if (rel != null) {
-            body.addView(SahlUi.label(this, getString(R.string.whats_new), p, 14f, bold = true, color = p.goldInk).apply {
+            body.addView(SahlUi.label(this, getString(R.string.whats_new), p, 14f, bold = true, color = p.green).apply {
                 setPadding(0, dp(2), 0, dp(6))
             })
             val notesText = BatchInstallQueue.cleanReleaseNotes(rel.releaseNotes)
@@ -1311,7 +1306,6 @@ class MainActivity : SahlActivity() {
             "",
             primary = true,
             p = p,
-            fillOverride = SahlUi.GOLD,
         ) {
             val chosen = eligible.filter { it.app.packageName in selected }
             if (chosen.isNotEmpty()) {
@@ -1319,7 +1313,6 @@ class MainActivity : SahlActivity() {
                 requestBatchOrPermission(BatchMode.INSTALL, chosen)
             }
         }.apply {
-            setTextColor(SahlUi.EMERALD_DEEP)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) }
         }
         updateStartButton()
@@ -1335,7 +1328,7 @@ class MainActivity : SahlActivity() {
 
         body.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_verified)
-            imageTintList = ColorStateList.valueOf(SahlUi.GOLD)
+            imageTintList = ColorStateList.valueOf(p.green)
             layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(10) }
         })
         body.addView(SahlUi.label(this, getString(R.string.perm_install_title), p, 19f, bold = true))
@@ -1348,13 +1341,11 @@ class MainActivity : SahlActivity() {
             getString(R.string.perm_install_grant),
             primary = true,
             p = p,
-            fillOverride = SahlUi.GOLD,
         ) {
             dialog.dismiss()
             pendingInstallRequest = pending
             ApkDownloaderAndInstaller.openInstallPermissionSettings(this)
         }.apply {
-            setTextColor(SahlUi.EMERALD_DEEP)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) }
         })
         body.addView(SahlUi.pillButton(this, getString(R.string.perm_install_later), primary = false, p = p) {
