@@ -39,10 +39,10 @@ import java.util.Locale
  */
 object SahlUi {
     const val EMERALD = 0xFF0B5D4B.toInt()
-    const val EMERALD_DEEP = 0xFF091E18.toInt()
-    const val EMERALD_CARD = 0xFF0E2A22.toInt()
+    const val EMERALD_DEEP = 0xFF0F1715.toInt()
+    const val EMERALD_CARD = 0xFF18221F.toInt()
     const val EMERALD_LIGHT = 0xFF1E8A70.toInt()
-    const val GOLD = 0xFFE5BC54.toInt()
+    const val GOLD = 0xFFE2C25B.toInt()
     const val GOLD_BRIGHT = 0xFFF5C84C.toInt()
 
     const val INTERVAL_OFF = 0L
@@ -60,16 +60,16 @@ object SahlUi {
     class Palette(val dark: Boolean) {
         val bg = if (dark) EMERALD_DEEP else 0xFFF4F1EA.toInt()
         val surface = if (dark) EMERALD_CARD else 0xFFFFFFFF.toInt()
-        val surfaceAlt = if (dark) 0xFF14382E.toInt() else 0xFFF9F7F2.toInt()
-        val ink = if (dark) 0xFFEDF3F0.toInt() else 0xFF1D2421.toInt()
-        val muted = if (dark) 0xFF9EB5AC.toInt() else 0xFF68716C.toInt()
-        val ring = if (dark) 0xFF1E4A3E.toInt() else 0xFFDDD8CC.toInt()
+        val surfaceAlt = if (dark) 0xFF1E2925.toInt() else 0xFFF9F7F2.toInt()
+        val ink = if (dark) 0xFFEDEBE4.toInt() else 0xFF1D2421.toInt()
+        val muted = if (dark) 0xFF9BA8A3.toInt() else 0xFF68716C.toInt()
+        val ring = if (dark) 0xFF2A3531.toInt() else 0xFFDDD8CC.toInt()
         val green = if (dark) EMERALD_LIGHT else EMERALD
-        val greenSoft = if (dark) 0xFF143D31.toInt() else 0xFFE2F2EA.toInt()
+        val greenSoft = if (dark) 0xFF16342A.toInt() else 0xFFE2F2EA.toInt()
         val primaryFill = if (dark) EMERALD_LIGHT else EMERALD
         val gold = GOLD
         val goldInk = if (dark) GOLD_BRIGHT else 0xFF8A6807.toInt()
-        val goldSoft = if (dark) 0xFF332B12.toInt() else 0xFFFFF4D6.toInt()
+        val goldSoft = if (dark) 0xFF3A3015.toInt() else 0xFFFFF4D6.toInt()
         val orange = if (dark) 0xFFE7A15B.toInt() else 0xFFB5621A.toInt()
         val blue = if (dark) 0xFF7FA8E8.toInt() else 0xFF3A6CB5.toInt()
         val red = if (dark) 0xFFEF7B7B.toInt() else 0xFFB23A3A.toInt()
