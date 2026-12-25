@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sahl Hub</string>
+    <string name="union_short_label">Hub</string>
     <string name="subtitle">Verified Sahl Apps &amp; Updates</string>
 
     <!-- Actions & navigation -->
@@ -54,6 +55,9 @@
     <string name="status_no_release">No release yet</string>
     <string name="status_error">Check failed</string>
     <string name="tv_badge">Android TV</string>
+    <string name="badge_discovered">New</string>
+    <string name="badge_sha_verified">SHA-256</string>
+    <string name="badge_key_verified">Sahl Key</string>
 
     <!-- Version labels -->
     <string name="version_installed">Installed: %1$s</string>
@@ -98,15 +102,21 @@
     <string name="theme_system">System default</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="settings_numerals">Numerals</string>
+    <string name="numerals_auto">Automatic (follow language)</string>
+    <string name="numerals_arabic">Eastern Arabic (١٢٣)</string>
+    <string name="numerals_western">Western (123)</string>
 
     <string name="settings_updates">Background Update Checks</string>
     <string name="settings_bg_enabled">Notify when Sahl updates arrive</string>
-    <string name="settings_bg_sub">Uses WorkManager on network connection</string>
-    <string name="settings_bg_interval">Check interval</string>
-    <string name="interval_6h">Every 6 hours</string>
+    <string name="settings_bg_sub">Battery-safe installed-only checks</string>
+    <string name="settings_bg_interval">Check schedule</string>
+    <string name="interval_off">Off</string>
     <string name="interval_12h">Every 12 hours</string>
     <string name="interval_24h">Daily (24 hours)</string>
+    <string name="interval_weekly">Weekly</string>
     <string name="settings_wifi_only">Check on Wi-Fi only</string>
+    <string name="settings_wifi_only_sub">Checks installed apps only when battery is not low</string>
 
     <string name="settings_security">Verification &amp; Catalog</string>
     <string name="settings_strict_sha">Require SHA256SUMS.txt before install</string>
@@ -126,7 +136,7 @@
     <string name="notif_channel_desc">Alerts when new verified versions of installed Sahl apps are released</string>
     <string name="notif_title_single">Update available for %1$s</string>
     <string name="notif_body_single">Version %1$s is ready to download and verify in Sahl Hub.</string>
-    <string name="notif_title_multi">%1$d Sahl app updates available</string>
+    <string name="notif_title_multi">%1$s Sahl app updates available</string>
     <string name="notif_body_multi">%1$s</string>
 
     <!-- Empty states & crash -->

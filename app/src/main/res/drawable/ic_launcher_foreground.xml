@@ -1,26 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer Sahl Hub bag/shield silhouette in warm ivory -->
+    <!-- Signature Gold Seal Frame -->
     <path
-        android:fillColor="#F4F1EA"
-        android:pathData="M34,42 L74,42 C76.2,42 78,43.8 78,46 L78,73 C78,76.3 75.3,79 72,79 L36,79 C32.7,79 30,76.3 30,73 L30,46 C30,43.8 31.8,42 34,42 Z" />
-    <!-- Handle arch -->
+        android:pathData="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z"
+        android:strokeWidth="2.4"
+        android:strokeAlpha="0.92"
+        android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="19"
+                android:startY="19"
+                android:endX="89"
+                android:endY="89">
+                <item android:offset="0.0" android:color="#F7D36A" />
+                <item android:offset="0.5" android:color="#D4AF37" />
+                <item android:offset="1.0" android:color="#B88922" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Top Jewel Dot -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#D4AF37"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:pathData="M43,43 L43,36 C43,29.9 47.9,25 54,25 C60.1,25 65,29.9 65,36 L65,43" />
-    <!-- Centered downward download/verify arrow in emerald -->
+        android:pathData="M54,16.8a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z"
+        android:fillColor="#F7D36A" />
+    <!-- Sahl Hub Glyph: 3 warm ivory suite tiles + 1 gold download/update tile -->
     <path
-        android:fillColor="#0B5D4B"
-        android:pathData="M51,50 L57,50 L57,61 L63,61 L54,71 L45,61 L51,61 Z" />
-    <!-- Gold verified dot -->
+        android:fillColor="#FFF8E7"
+        android:pathData="M36,36h12a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4z" />
     <path
-        android:fillColor="#D4AF37"
-        android:pathData="M68,51 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+        android:fillColor="#FFF8E7"
+        android:pathData="M60,36h12a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4z" />
+    <path
+        android:fillColor="#FFF8E7"
+        android:pathData="M36,60h12a4,4 0,0 1,4 4v8a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-8a4,4 0,0 1,4 -4z" />
+    <!-- Gold verified download chevron tile -->
+    <path
+        android:fillColor="#F5C84C"
+        android:pathData="M64,58 L68,58 L68,66 L73,66 L66,75 L59,66 L64,66 Z" />
 </vector>

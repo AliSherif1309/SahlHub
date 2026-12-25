@@ -15,12 +15,14 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,29 +33,43 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Pure-platform Sahl UI design kit matching the Sahl Suite (Emerald #0B5D4B + Gold #D4AF37).
+ * Pure-platform Sahl UI design kit aligned with SahlAdhan & SahlTasks:
+ * dark-emerald (`#091E18` / `#0E2A22`), Sahl Emerald (`#0B5D4B`), Sahl Gold (`#E5BC54`),
+ * offline `Thmanyah` font (`R.font.thmanyah`), and custom Sahl pill toggles.
  */
 object SahlUi {
     const val EMERALD = 0xFF0B5D4B.toInt()
-    const val EMERALD_DEEP = 0xFF073D32.toInt()
+    const val EMERALD_DEEP = 0xFF091E18.toInt()
+    const val EMERALD_CARD = 0xFF0E2A22.toInt()
     const val EMERALD_LIGHT = 0xFF1E8A70.toInt()
-    const val GOLD = 0xFFD4AF37.toInt()
+    const val GOLD = 0xFFE5BC54.toInt()
+    const val GOLD_BRIGHT = 0xFFF5C84C.toInt()
+
+    const val INTERVAL_OFF = 0L
+    const val INTERVAL_12H = 12L
+    const val INTERVAL_24H = 24L
+    const val INTERVAL_WEEKLY = 168L
 
     private const val PREFS = "sahl_hub_prefs"
 
+    @Volatile
+    private var cachedRegular: Typeface? = null
+    @Volatile
+    private var cachedBold: Typeface? = null
+
     class Palette(val dark: Boolean) {
-        val bg = if (dark) 0xFF0E1513.toInt() else 0xFFF4F1EA.toInt()
-        val surface = if (dark) 0xFF17201D.toInt() else 0xFFFFFFFF.toInt()
-        val surfaceAlt = if (dark) 0xFF1E2925.toInt() else 0xFFF9F7F2.toInt()
-        val ink = if (dark) 0xFFE9EEEB.toInt() else 0xFF1D2421.toInt()
-        val muted = if (dark) 0xFF9AA7A1.toInt() else 0xFF68716C.toInt()
-        val ring = if (dark) 0xFF2A3531.toInt() else 0xFFDDD8CC.toInt()
+        val bg = if (dark) EMERALD_DEEP else 0xFFF4F1EA.toInt()
+        val surface = if (dark) EMERALD_CARD else 0xFFFFFFFF.toInt()
+        val surfaceAlt = if (dark) 0xFF14382E.toInt() else 0xFFF9F7F2.toInt()
+        val ink = if (dark) 0xFFEDF3F0.toInt() else 0xFF1D2421.toInt()
+        val muted = if (dark) 0xFF9EB5AC.toInt() else 0xFF68716C.toInt()
+        val ring = if (dark) 0xFF1E4A3E.toInt() else 0xFFDDD8CC.toInt()
         val green = if (dark) EMERALD_LIGHT else EMERALD
-        val greenSoft = if (dark) 0xFF16342A.toInt() else 0xFFE2F2EA.toInt()
+        val greenSoft = if (dark) 0xFF143D31.toInt() else 0xFFE2F2EA.toInt()
         val primaryFill = if (dark) EMERALD_LIGHT else EMERALD
         val gold = GOLD
-        val goldInk = if (dark) 0xFFF2D46F.toInt() else 0xFF8A6807.toInt()
-        val goldSoft = if (dark) 0xFF3A3015.toInt() else 0xFFFFF4D6.toInt()
+        val goldInk = if (dark) GOLD_BRIGHT else 0xFF8A6807.toInt()
+        val goldSoft = if (dark) 0xFF332B12.toInt() else 0xFFFFF4D6.toInt()
         val orange = if (dark) 0xFFE7A15B.toInt() else 0xFFB5621A.toInt()
         val blue = if (dark) 0xFF7FA8E8.toInt() else 0xFF3A6CB5.toInt()
         val red = if (dark) 0xFFEF7B7B.toInt() else 0xFFB23A3A.toInt()
@@ -70,14 +86,35 @@ object SahlUi {
     fun themePref(c: Context): String = prefs(c).getString("theme", "system") ?: "system"
     fun setThemePref(c: Context, v: String) = prefs(c).edit().putString("theme", v).apply()
 
-    fun bgChecksEnabled(c: Context): Boolean = prefs(c).getBoolean("bg_enabled", true)
-    fun setBgChecksEnabled(c: Context, v: Boolean) = prefs(c).edit().putBoolean("bg_enabled", v).apply()
+    /** "auto" | "arabic" | "western". */
+    fun numeralPref(c: Context): String = prefs(c).getString("numerals", "auto") ?: "auto"
+    fun setNumeralPref(c: Context, v: String) = prefs(c).edit().putString("numerals", v).apply()
 
-    fun bgIntervalHours(c: Context): Long = prefs(c).getLong("bg_interval_hours", 12L)
-    fun setBgIntervalHours(c: Context, hours: Long) = prefs(c).edit().putLong("bg_interval_hours", hours).apply()
+    /**
+     * Background check schedule in hours: 0 (Off), 12 (Every 12h), 24 (Daily - default), 168 (Weekly).
+     */
+    fun bgIntervalHours(c: Context): Long {
+        val p = prefs(c)
+        if (!p.contains("bg_interval_hours_v2")) {
+            // Migrate legacy v1 toggle if present; default to Daily (24h) for battery safety
+            val legacyEnabled = p.getBoolean("bg_enabled", true)
+            return if (legacyEnabled) INTERVAL_24H else INTERVAL_OFF
+        }
+        return p.getLong("bg_interval_hours_v2", INTERVAL_24H)
+    }
 
-    fun wifiOnly(c: Context): Boolean = prefs(c).getBoolean("wifi_only", false)
-    fun setWifiOnly(c: Context, v: Boolean) = prefs(c).edit().putBoolean("wifi_only", v).apply()
+    fun setBgIntervalHours(c: Context, hours: Long) {
+        prefs(c).edit()
+            .putLong("bg_interval_hours_v2", hours)
+            .putBoolean("bg_enabled", hours > 0L)
+            .apply()
+    }
+
+    fun bgChecksEnabled(c: Context): Boolean = bgIntervalHours(c) > 0L
+
+    /** Defaults to ON (Wi-Fi Only) for MagicOS battery & mobile-data efficiency. */
+    fun wifiOnly(c: Context): Boolean = prefs(c).getBoolean("wifi_only_v2", true)
+    fun setWifiOnly(c: Context, v: Boolean) = prefs(c).edit().putBoolean("wifi_only_v2", v).apply()
 
     fun strictShaRequired(c: Context): Boolean = prefs(c).getBoolean("strict_sha", false)
     fun setStrictShaRequired(c: Context, v: Boolean) = prefs(c).edit().putBoolean("strict_sha", v).apply()
@@ -91,7 +128,7 @@ object SahlUi {
     fun lastCheckMs(c: Context): Long = prefs(c).getLong("last_check_ms", 0L)
     fun setLastCheckMs(c: Context, ms: Long) = prefs(c).edit().putLong("last_check_ms", ms).apply()
 
-    // ------------------------------------------------------------------ locale / theme
+    // ------------------------------------------------------------------ locale, theme & Thmanyah font
 
     fun localize(base: Context): Context {
         val lang = langPref(base)
@@ -114,6 +151,30 @@ object SahlUi {
     fun palette(ctx: Context): Palette = Palette(isDark(ctx))
 
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density + 0.5f).toInt()
+
+    fun thmanyah(ctx: Context, bold: Boolean = false): Typeface? = runCatching {
+        if (bold) {
+            cachedBold ?: ctx.resources.getFont(R.font.thmanyah_bold).also { cachedBold = it }
+        } else {
+            cachedRegular ?: ctx.resources.getFont(R.font.thmanyah_regular).also { cachedRegular = it }
+        }
+    }.getOrNull()
+
+    /** Recursively applies offline Thmanyah typography to every non-monospace TextView in [root]. */
+    fun applyFont(root: View) {
+        val ctx = root.context
+        if (root is TextView) {
+            if (root.typeface !== Typeface.MONOSPACE) {
+                val isBold = root.typeface?.isBold == true
+                thmanyah(ctx, bold = isBold)?.let { tf -> root.typeface = tf }
+            }
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                applyFont(root.getChildAt(i))
+            }
+        }
+    }
 
     // ------------------------------------------------------------------ edge-to-edge & insets
 
@@ -196,6 +257,13 @@ object SahlUi {
             if (strokePx > 0) setStroke(strokePx, stroke)
         }
 
+    fun oval(fill: Int, strokePx: Int = 0, stroke: Int = Color.TRANSPARENT): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(fill)
+            if (strokePx > 0) setStroke(strokePx, stroke)
+        }
+
     fun ripple(content: Drawable?, color: Int, radiusPx: Int): Drawable {
         val mask = GradientDrawable().apply {
             setColor(Color.WHITE)
@@ -219,7 +287,7 @@ object SahlUi {
         this.text = text
         textSize = sizeSp
         setTextColor(color)
-        if (bold) setTypeface(typeface, Typeface.BOLD)
+        typeface = thmanyah(ctx, bold = bold) ?: Typeface.create(typeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
         setLineSpacing(0f, 1.15f)
         textAlignment = View.TEXT_ALIGNMENT_VIEW_START
     }
@@ -228,7 +296,7 @@ object SahlUi {
         TextView(ctx).apply {
             this.text = text
             textSize = 11.5f
-            setTypeface(typeface, Typeface.BOLD)
+            typeface = thmanyah(ctx, bold = true) ?: Typeface.DEFAULT_BOLD
             setTextColor(fg)
             setPadding(dp(ctx, 9), dp(ctx, 4), dp(ctx, 9), dp(ctx, 4))
             background = shape(fill, dp(ctx, 10), if (stroke != Color.TRANSPARENT) dp(ctx, 1) else 0, stroke)
@@ -273,11 +341,16 @@ object SahlUi {
         return TextView(ctx).apply {
             this.text = text
             textSize = if (compact) 13f else 14f
-            setTypeface(typeface, Typeface.BOLD)
+            typeface = thmanyah(ctx, bold = true) ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(fg)
             minHeight = dp(ctx, if (compact) 36 else 44)
-            setPadding(dp(ctx, if (compact) 14 else 18), dp(ctx, if (compact) 7 else 10), dp(ctx, if (compact) 14 else 18), dp(ctx, if (compact) 7 else 10))
+            setPadding(
+                dp(ctx, if (compact) 14 else 18),
+                dp(ctx, if (compact) 7 else 10),
+                dp(ctx, if (compact) 14 else 18),
+                dp(ctx, if (compact) 7 else 10),
+            )
             background = ripple(
                 if (primary) shape(bgFill, r) else shape(Color.TRANSPARENT, r, dp(ctx, 1), if (danger) p.red else p.ring),
                 if (primary) Color.WHITE else fg,
@@ -286,6 +359,64 @@ object SahlUi {
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
+        }
+    }
+
+    /** Custom Sahl pill toggle (zero stock Android Switch). */
+    class PillToggle(
+        ctx: Context,
+        private val p: Palette,
+        initial: Boolean,
+        private val onToggle: (Boolean) -> Unit,
+    ) : FrameLayout(ctx) {
+        var checked: Boolean = initial
+            private set
+
+        private val trackW = dp(ctx, 50)
+        private val trackH = dp(ctx, 28)
+        private val thumbSize = dp(ctx, 22)
+        private val pad = dp(ctx, 3)
+
+        private val thumb = View(ctx)
+
+        init {
+            layoutParams = LinearLayout.LayoutParams(trackW, trackH)
+            isClickable = true
+            isFocusable = true
+            addView(thumb, LayoutParams(thumbSize, thumbSize).apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            })
+            renderState(animate = false)
+            setOnClickListener {
+                setChecked(!checked, notify = true)
+            }
+        }
+
+        fun setChecked(value: Boolean, notify: Boolean = false) {
+            if (checked == value) return
+            checked = value
+            renderState(animate = true)
+            if (notify) onToggle(checked)
+        }
+
+        private fun renderState(animate: Boolean) {
+            val trackFill = if (checked) p.green else p.surfaceAlt
+            val trackStroke = if (checked) p.gold else p.ring
+            background = shape(trackFill, trackH / 2, dp(context, 1), trackStroke)
+            thumb.background = oval(if (checked) GOLD_BRIGHT else p.muted)
+
+            val rtl = isArabic(context)
+            val travel = (trackW - thumbSize - pad * 2).toFloat()
+            val targetX = if (checked) {
+                if (rtl) pad.toFloat() else (pad + travel)
+            } else {
+                if (rtl) (pad + travel) else pad.toFloat()
+            }
+            if (animate) {
+                thumb.animate().translationX(targetX).setDuration(140L).start()
+            } else {
+                thumb.translationX = targetX
+            }
         }
     }
 
@@ -300,7 +431,7 @@ object SahlUi {
         return TextView(ctx).apply {
             this.text = text
             textSize = 13f
-            setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            typeface = thmanyah(ctx, bold = selected) ?: Typeface.create(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
             setTextColor(if (selected) Color.WHITE else p.ink)
             setPadding(dp(ctx, 14), dp(ctx, 8), dp(ctx, 14), dp(ctx, 8))
             background = ripple(
@@ -324,6 +455,7 @@ object SahlUi {
             setPadding(dp(ctx, 20), dp(ctx, 20), dp(ctx, 20), dp(ctx, 18))
             addView(content)
         }
+        applyFont(container)
         val scroll = ScrollView(ctx).apply {
             addView(container)
         }
@@ -335,30 +467,32 @@ object SahlUi {
         return d
     }
 
-    fun formatSize(bytes: Long): String {
+    fun formatSize(ctx: Context, bytes: Long): String {
         if (bytes <= 0L) return ""
         val kb = bytes / 1024.0
         val mb = kb / 1024.0
-        return when {
+        val raw = when {
             mb >= 1.0 -> String.format(Locale.US, "%.1f MB", mb)
             kb >= 1.0 -> String.format(Locale.US, "%.0f KB", kb)
             else -> "$bytes B"
         }
+        return NumeralFormatter.format(ctx, raw)
     }
 
     fun formatTimestamp(ctx: Context, ms: Long): String {
         if (ms <= 0L) return ctx.getString(R.string.never)
         val loc = ctx.resources.configuration.locales[0] ?: Locale.getDefault()
         val z = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-        return z.format(DateTimeFormatter.ofPattern("d MMM, HH:mm", loc))
+        return NumeralFormatter.format(ctx, z.format(DateTimeFormatter.ofPattern("d MMM, HH:mm", loc)))
     }
 
     fun formatIsoDate(ctx: Context, iso: String): String {
         if (iso.isBlank()) return ""
-        return runCatching {
+        val raw = runCatching {
             val loc = ctx.resources.configuration.locales[0] ?: Locale.getDefault()
             val z = Instant.parse(iso).atZone(ZoneId.systemDefault())
             z.format(DateTimeFormatter.ofPattern("d MMM yyyy", loc))
         }.getOrElse { iso.take(10) }
+        return NumeralFormatter.format(ctx, raw)
     }
 }

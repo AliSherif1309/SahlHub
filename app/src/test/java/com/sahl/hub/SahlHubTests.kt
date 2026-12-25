@@ -1,11 +1,13 @@
 package com.sahl.hub
 
+import androidx.work.NetworkType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class SahlHubTests {
 
@@ -133,7 +135,7 @@ class SahlHubTests {
                   "packageName": "com.sahl.clock",
                   "repo": "AliSherif1309/SahlClock",
                   "nameEn": "Sahl Clock",
-                  "nameAr": "سهل للساعة"
+                  "nameAr": "ساعة سهل"
                 },
                 {
                   "id": "bad_app",
@@ -196,5 +198,177 @@ class SahlHubTests {
         assertEquals("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", hash)
         assertTrue(ApkDownloaderAndInstaller.constantTimeEquals(hash, hash))
         assertFalse(ApkDownloaderAndInstaller.constantTimeEquals(hash, hash.replaceFirst('2', '3')))
+    }
+
+    @Test
+    fun backgroundFilter_onlyChecksInstalledApps() {
+        val apps = listOf(
+            CatalogApp("sahl_adhan", "com.sahl.adhan", "AliSherif1309/SahlAdhan", "Sahl Adhan", "سهل للأذان", "", "", "islamic", "#0B5D4B"),
+            CatalogApp("sahl_notes", "com.sahl.notes", "AliSherif1309/SahlNotes", "Sahl Notes", "سهل للملاحظات", "", "", "productivity", "#9A6B1E"),
+            CatalogApp("sahl_clock", "com.sahl.clock", "AliSherif1309/SahlClock", "Sahl Clock", "ساعة سهل", "", "", "productivity", "#2C6358"),
+        )
+        val installedSet = setOf("com.sahl.adhan", "com.sahl.notes")
+        val filtered = UpdateCheckWorker.filterInstalledForBackground(apps) { pkg ->
+            if (pkg in installedSet) {
+                InstalledInfo(pkg, isInstalled = true, versionName = "1.0", versionCode = 1)
+            } else {
+                InstalledInfo(pkg, isInstalled = false)
+            }
+        }
+        assertEquals(2, filtered.size)
+        assertEquals(listOf("com.sahl.adhan", "com.sahl.notes"), filtered.map { it.first.packageName })
+    }
+
+    @Test
+    fun workManagerConstraints_enforceBatteryNotLowAndWifiOnly() {
+        val wifiConstraints = UpdateScheduler.buildConstraints(wifiOnly = true)
+        assertTrue(wifiConstraints.requiresBatteryNotLow())
+        assertEquals(NetworkType.UNMETERED, wifiConstraints.requiredNetworkType)
+
+        val anyNetConstraints = UpdateScheduler.buildConstraints(wifiOnly = false)
+        assertTrue(anyNetConstraints.requiresBatteryNotLow())
+        assertEquals(NetworkType.CONNECTED, anyNetConstraints.requiredNetworkType)
+
+        assertEquals(SahlUi.INTERVAL_OFF, UpdateScheduler.normalizeIntervalHours(0L))
+        assertEquals(SahlUi.INTERVAL_12H, UpdateScheduler.normalizeIntervalHours(12L))
+        assertEquals(SahlUi.INTERVAL_24H, UpdateScheduler.normalizeIntervalHours(24L))
+        assertEquals(SahlUi.INTERVAL_WEEKLY, UpdateScheduler.normalizeIntervalHours(168L))
+        assertEquals(SahlUi.INTERVAL_24H, UpdateScheduler.normalizeIntervalHours(6L))
+    }
+
+    @Test
+    fun repoDiscovery_filtersForksArchivedPrivateAndNonSahlRepos() {
+        val json = """
+            [
+              {"name": "SahlClock", "full_name": "AliSherif1309/SahlClock", "description": "Alarms and timers", "private": false, "fork": false, "archived": false, "html_url": "https://github.com/AliSherif1309/SahlClock"},
+              {"name": "SahlForked", "full_name": "AliSherif1309/SahlForked", "description": "Fork", "private": false, "fork": true, "archived": false},
+              {"name": "SahlArchived", "full_name": "AliSherif1309/SahlArchived", "description": "Old", "private": false, "fork": false, "archived": true},
+              {"name": "SahlPrivate", "full_name": "AliSherif1309/SahlPrivate", "description": "Secret", "private": true, "fork": false, "archived": false},
+              {"name": "OtherProject", "full_name": "AliSherif1309/OtherProject", "description": "Not Sahl", "private": false, "fork": false, "archived": false},
+              {"name": "SahlEvil", "full_name": "someoneelse/SahlEvil", "description": "Wrong owner", "private": false, "fork": false, "archived": false}
+            ]
+        """.trimIndent()
+        val found = GitHubRepoDiscovery.parseSahlReposJson(json)
+        assertEquals(1, found.size)
+        assertEquals("AliSherif1309/SahlClock", found.first().fullName)
+        assertEquals("Alarms and timers", found.first().description)
+    }
+
+    @Test
+    fun repoDiscovery_etag304ReturnsCachedWithZeroQuota() {
+        val cached = listOf(
+            DiscoveredRepo("SahlMusic", "AliSherif1309/SahlMusic", "Offline audio player", "https://github.com/AliSherif1309/SahlMusic")
+        )
+        var sentEtag: String? = null
+        val res = GitHubRepoDiscovery.syncWithTransport(cached = cached, savedEtag = "\"etag-123\"") { etag ->
+            sentEtag = etag
+            GitHubRepoDiscovery.HttpResult(code = 304)
+        }
+        assertEquals("\"etag-123\"", sentEtag)
+        assertTrue(res.fromNotModified)
+        assertEquals(cached, res.repos)
+    }
+
+    @Test
+    fun repoDiscovery_mergesWithoutDuplicatesAndHidesAutoDiscoveredWithoutRelease() {
+        val curated = listOf(
+            CatalogApp("sahl_adhan", "com.sahl.adhan", "AliSherif1309/SahlAdhan", "Sahl Adhan", "سهل للأذان", "Prayer times", "مواقيت الصلاة", "islamic", "#0B5D4B"),
+        )
+        val discovered = listOf(
+            DiscoveredRepo("SahlAdhan", "AliSherif1309/SahlAdhan", "Duplicate of curated", "https://github.com/AliSherif1309/SahlAdhan"),
+            DiscoveredRepo("SahlMusic", "AliSherif1309/SahlMusic", "Offline audio player", "https://github.com/AliSherif1309/SahlMusic"),
+            DiscoveredRepo("SahlRadio", "AliSherif1309/SahlRadio", "Quran radio", "https://github.com/AliSherif1309/SahlRadio"),
+        )
+        val unionSuffix = mapOf("radio" to "com.aly.sahlradio")
+        val merged = GitHubRepoDiscovery.mergeWithCatalog(curated, discovered, unionSuffix)
+
+        assertEquals(3, merged.size)
+        // Curated entry preserved without duplication
+        assertEquals("سهل للأذان", merged[0].nameAr)
+        assertFalse(merged[0].autoDiscovered)
+
+        // Auto-discovered entry inferred cleanly
+        val music = merged.first { it.repo == "AliSherif1309/SahlMusic" }
+        assertEquals("com.sahl.music", music.packageName)
+        assertEquals("Sahl Music", music.nameEn)
+        assertTrue(music.autoDiscovered)
+
+        // Union suffix matched exact installed package ID
+        val radio = merged.first { it.repo == "AliSherif1309/SahlRadio" }
+        assertEquals("com.aly.sahlradio", radio.packageName)
+
+        // Auto-discovered app without release and not installed must NOT surface in UI list
+        val wipState = AppEntryState(app = music, installed = InstalledInfo(music.packageName, false), release = null, status = CheckStatus.NO_RELEASE)
+        assertFalse(wipState.isVisibleInList)
+
+        // Once it has a published APK release, it surfaces cleanly
+        val releasedState = wipState.copy(
+            release = ReleaseInfo(
+                repo = music.repo,
+                tagName = "v1.0",
+                releaseName = "Sahl Music v1.0",
+                apkName = "SahlMusic-v1.0.apk",
+                apkUrl = "https://github.com/AliSherif1309/SahlMusic/releases/download/v1.0/SahlMusic-v1.0.apk",
+                apkSizeBytes = 2_000_000,
+                sha256AssetName = "SHA256SUMS.txt",
+                sha256AssetUrl = "https://github.com/AliSherif1309/SahlMusic/releases/download/v1.0/SHA256SUMS.txt",
+                expectedSha256 = "abcd",
+                releaseNotes = "",
+                publishedAt = "",
+                pageUrl = "https://github.com/AliSherif1309/SahlMusic/releases/tag/v1.0",
+                fetchedAtMs = 1L,
+                etag = null,
+            ),
+            status = CheckStatus.OK,
+        )
+        assertTrue(releasedState.isVisibleInList)
+    }
+
+    @Test
+    fun numeralFormatter_convertsBetweenWesternAndEasternArabic() {
+        assertEquals("١٢٣.٤٥", NumeralFormatter.formatDigits("123.45", arabicNumerals = true))
+        assertEquals("123.45", NumeralFormatter.formatDigits("١٢٣.٤٥", arabicNumerals = false))
+    }
+
+    @Test
+    fun stringsXml_enAndArHaveExactKeyParity() {
+        val candidates = listOf(File("src/main/res"), File("app/src/main/res"))
+        val resDir = candidates.firstOrNull { it.isDirectory }
+        assertNotNull("Could not locate res directory", resDir)
+
+        val enFile = File(resDir!!, "values/strings.xml")
+        val arFile = File(resDir, "values-ar/strings.xml")
+        assertTrue(enFile.isFile)
+        assertTrue(arFile.isFile)
+
+        val nameRegex = Regex("""<string\s+name="([^"]+)"""")
+        val enKeys = nameRegex.findAll(enFile.readText(Charsets.UTF_8)).map { it.groupValues[1] }.toSet()
+        val arKeys = nameRegex.findAll(arFile.readText(Charsets.UTF_8)).map { it.groupValues[1] }.toSet()
+
+        assertEquals("Missing Arabic translations: ${enKeys - arKeys}", emptySet<String>(), enKeys - arKeys)
+        assertEquals("Extra Arabic keys not in English: ${arKeys - enKeys}", emptySet<String>(), arKeys - enKeys)
+    }
+
+    @Test
+    fun bundledCatalogMatchesRootAndIncludesSahlNotesAndNewSuiteApps() {
+        val rootCandidates = listOf(File("../catalog.json"), File("catalog.json"))
+        val assetCandidates = listOf(File("src/main/assets/catalog.json"), File("app/src/main/assets/catalog.json"))
+        val rootFile = rootCandidates.firstOrNull { it.isFile }
+        val assetFile = assetCandidates.firstOrNull { it.isFile }
+        assertNotNull(rootFile)
+        assertNotNull(assetFile)
+
+        val rootText = rootFile!!.readText(Charsets.UTF_8)
+        val assetText = assetFile!!.readText(Charsets.UTF_8)
+        assertEquals("Root catalog.json and assets/catalog.json must match", rootText, assetText)
+
+        val catalog = CatalogRepository.parseCatalogJson(rootText, fromRemote = false)
+        val pkgs = catalog.apps.map { it.packageName }.toSet()
+        assertTrue(pkgs.contains("com.sahl.notes"))
+        assertTrue(pkgs.contains("com.sahl.clock"))
+        assertTrue(pkgs.contains("com.sahl.calc"))
+        assertTrue(pkgs.contains("com.sahl.weather"))
+        assertTrue(pkgs.contains("com.sahl.calendar"))
+        assertTrue(pkgs.contains("com.sahl.recorder"))
     }
 }

@@ -6,12 +6,22 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Explicit package visibility for all Sahl Suite apps (no QUERY_ALL_PACKAGES needed). -->
+    <!-- Explicit package visibility + Sahl Union discovery (zero QUERY_ALL_PACKAGES). -->
     <queries>
+        <intent>
+            <action android:name="com.sahl.action.UNION_APP" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="com.sahl.hub" />
         <package android:name="com.sahl.adhan" />
         <package android:name="com.sahl.bookmarks" />
+        <package android:name="com.sahl.calc" />
+        <package android:name="com.sahl.calendar" />
         <package android:name="com.sahl.camera" />
+        <package android:name="com.sahl.clock" />
         <package android:name="com.sahl.contacts" />
         <package android:name="com.sahl.files" />
         <package android:name="com.sahl.gallery" />
@@ -23,16 +33,13 @@
         <package android:name="com.aly.sahlpdf" />
         <package android:name="com.sahl.phone" />
         <package android:name="com.sahl.qibla" />
+        <package android:name="com.sahl.recorder" />
         <package android:name="com.aly.sahlsync" />
         <package android:name="com.sahl.tv" />
         <package android:name="com.sahl.tasks" />
         <package android:name="com.sahl.tools" />
         <package android:name="com.sahl.voice" />
-        <!-- Also discover future Sahl apps added via remote catalog.json if they have a launcher icon -->
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
+        <package android:name="com.sahl.weather" />
     </queries>
 
     <application
@@ -48,11 +55,22 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="com.sahl.action.UNION_APP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="com.sahl.union.short_label"
+                android:resource="@string/union_short_label" />
+            <meta-data
+                android:name="com.sahl.union.order"
+                android:value="95" />
         </activity>
 
         <activity

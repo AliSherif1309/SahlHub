@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">سهل هب</string>
+    <string name="union_short_label">هب</string>
     <string name="subtitle">متجر وتحديثات تطبيقات سهل الموثّقة</string>
 
     <!-- Actions & navigation -->
@@ -54,6 +55,9 @@
     <string name="status_no_release">لا يوجد إصدار بعد</string>
     <string name="status_error">تعذّر الفحص</string>
     <string name="tv_badge">تلفاز أندرويد</string>
+    <string name="badge_discovered">جديد</string>
+    <string name="badge_sha_verified">SHA-256</string>
+    <string name="badge_key_verified">مفتاح سهل</string>
 
     <!-- Version labels -->
     <string name="version_installed">المثبّت: %1$s</string>
@@ -98,15 +102,21 @@
     <string name="theme_system">سمة النظام</string>
     <string name="theme_light">فاتح</string>
     <string name="theme_dark">داكن</string>
+    <string name="settings_numerals">شكل الأرقام</string>
+    <string name="numerals_auto">تلقائي (حسب اللغة)</string>
+    <string name="numerals_arabic">أرقام عربية (١٢٣)</string>
+    <string name="numerals_western">أرقام غربية (123)</string>
 
     <string name="settings_updates">فحص التحديثات في الخلفية</string>
     <string name="settings_bg_enabled">إشعار عند توفر تحديثات لتطبيقات سهل</string>
-    <string name="settings_bg_sub">يستخدم WorkManager عند توفر الاتصال</string>
-    <string name="settings_bg_interval">معدل الفحص</string>
-    <string name="interval_6h">كل 6 ساعات</string>
+    <string name="settings_bg_sub">فحص موفّر للبطارية للتطبيقات المثبّتة فقط</string>
+    <string name="settings_bg_interval">جدولة الفحص</string>
+    <string name="interval_off">متوقف</string>
     <string name="interval_12h">كل 12 ساعة</string>
     <string name="interval_24h">يوميًا (24 ساعة)</string>
+    <string name="interval_weekly">أسبوعيًا</string>
     <string name="settings_wifi_only">الفحص عبر Wi-Fi فقط</string>
+    <string name="settings_wifi_only_sub">يفحص التطبيقات المثبّتة فقط وعندما لا تكون البطارية منخفضة</string>
 
     <string name="settings_security">التحقق الأمني والدليل</string>
     <string name="settings_strict_sha">اشتراط ملف SHA256SUMS.txt قبل التثبيت</string>
@@ -126,7 +136,7 @@
     <string name="notif_channel_desc">تنبيهات عند صدور تحديثات موثّقة لتطبيقات سهل المثبّتة</string>
     <string name="notif_title_single">يتوفر تحديث لتطبيق %1$s</string>
     <string name="notif_body_single">الإصدار %1$s جاهز للتنزيل والتحقق عبر سهل هب.</string>
-    <string name="notif_title_multi">يتوفر %1$d تحديث لتطبيقات سهل</string>
+    <string name="notif_title_multi">يتوفر %1$s تحديث لتطبيقات سهل</string>
     <string name="notif_body_multi">%1$s</string>
 
     <!-- Empty states & crash -->

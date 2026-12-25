@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -62,8 +61,8 @@ object SahlCore {
 }
 
 /**
- * Base Activity for Sahl Hub: applies in-app Arabic/English locale, Sahl Emerald/Gold palette,
- * edge-to-edge WindowInsets (`systemBars` + `displayCutout` + `ime`), and system bar icon contrast.
+ * Base Activity for Sahl Hub: applies in-app Arabic/English locale, numeral preference,
+ * Sahl Emerald/Gold palette, offline Thmanyah font, edge-to-edge WindowInsets, and system bar contrast.
  */
 abstract class SahlActivity : Activity() {
     lateinit var p: SahlUi.Palette
@@ -74,7 +73,8 @@ abstract class SahlActivity : Activity() {
         super.attachBaseContext(SahlUi.localize(newBase))
     }
 
-    private fun currentStamp() = SahlUi.langPref(this) + "/" + SahlUi.themePref(this)
+    private fun currentStamp() =
+        "${SahlUi.langPref(this)}/${SahlUi.themePref(this)}/${SahlUi.numeralPref(this)}"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +90,7 @@ abstract class SahlActivity : Activity() {
         setContentView(root)
         SahlUi.applyInsets(root)
         SahlUi.applySystemBarAppearance(this, p)
+        SahlUi.applyFont(root)
     }
 
     override fun onResume() {
@@ -121,6 +122,7 @@ class SahlCrashActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            layoutDirection = if (SahlUi.isArabic(context)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
             setPadding(SahlUi.dp(context, 20), SahlUi.dp(context, 20), SahlUi.dp(context, 20), SahlUi.dp(context, 20))
         }
         root.addView(SahlUi.label(this, getString(R.string.crash_title), p, 20f, bold = true, color = p.red))
@@ -164,5 +166,6 @@ class SahlCrashActivity : Activity() {
         setContentView(root)
         SahlUi.applyInsets(root)
         SahlUi.applySystemBarAppearance(this, p)
+        SahlUi.applyFont(root)
     }
 }

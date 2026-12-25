@@ -3,9 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Release signing comes from GitHub Actions secrets (never stored in this repository).
+// Release signing comes from GitHub Actions secrets or local release script (never stored in this repository).
 val keystorePath: String? = System.getenv("KEYSTORE_FILE")
-val ciRunNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.sahl.hub"
@@ -16,8 +15,8 @@ android {
         applicationId = "com.sahl.hub"
         minSdk = 26
         targetSdk = 35
-        versionCode = ciRunNumber
-        versionName = "1.$ciRunNumber"
+        versionCode = 2
+        versionName = "1.2"
     }
 
     signingConfigs {

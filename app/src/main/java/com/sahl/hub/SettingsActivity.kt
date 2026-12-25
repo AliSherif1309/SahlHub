@@ -15,7 +15,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.Toast
 
 class SettingsActivity : SahlActivity() {
@@ -52,7 +51,7 @@ class SettingsActivity : SahlActivity() {
         }
 
         fun sectionHeader(title: String) {
-            body.addView(SahlUi.label(this, title, p, 12.5f, bold = true, color = p.green).apply {
+            body.addView(SahlUi.label(this, title, p, 12.5f, bold = true, color = p.goldInk).apply {
                 setPadding(dp(4), dp(14), dp(4), dp(8))
             })
         }
@@ -94,11 +93,24 @@ class SettingsActivity : SahlActivity() {
                 }
             }
 
-        fun toggleRow(title: String, subtitle: String, initial: Boolean, onToggle: (Boolean) -> Unit): LinearLayout =
-            LinearLayout(this).apply {
+        fun pillToggleRow(
+            title: String,
+            subtitle: String,
+            initial: Boolean,
+            onToggle: (Boolean) -> Unit,
+        ): LinearLayout {
+            val toggle = SahlUi.PillToggle(this, p, initial, onToggle).apply {
+                contentDescription = title
+            }
+            return LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(12), dp(14), dp(12))
+                background = SahlUi.ripple(null, p.green, dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { toggle.setChecked(!toggle.checked, notify = true) }
+
                 val col = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(12) }
@@ -109,15 +121,12 @@ class SettingsActivity : SahlActivity() {
                         })
                     }
                 }
-                val sw = Switch(context).apply {
-                    isChecked = initial
-                    setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
-                }
                 addView(col)
-                addView(sw)
+                addView(toggle)
             }
+        }
 
-        // Section 1: Appearance & Language
+        // Section 1: Appearance, Language & Numerals
         sectionHeader(getString(R.string.settings_appearance))
         val langLabel = when (SahlUi.langPref(this)) {
             "en" -> getString(R.string.lang_en)
@@ -128,6 +137,11 @@ class SettingsActivity : SahlActivity() {
             "light" -> getString(R.string.theme_light)
             "dark" -> getString(R.string.theme_dark)
             else -> getString(R.string.theme_system)
+        }
+        val numeralLabel = when (SahlUi.numeralPref(this)) {
+            "arabic" -> getString(R.string.numerals_arabic)
+            "western" -> getString(R.string.numerals_western)
+            else -> getString(R.string.numerals_auto)
         }
         cardGroup(
             clickRow(getString(R.string.settings_language), langLabel) {
@@ -158,47 +172,60 @@ class SettingsActivity : SahlActivity() {
                     recreate()
                 }
             },
+            clickRow(getString(R.string.settings_numerals), numeralLabel) {
+                showChoiceDialog(
+                    title = getString(R.string.settings_numerals),
+                    options = listOf(
+                        "auto" to getString(R.string.numerals_auto),
+                        "arabic" to getString(R.string.numerals_arabic),
+                        "western" to getString(R.string.numerals_western),
+                    ),
+                    selected = SahlUi.numeralPref(this),
+                ) { chosen ->
+                    SahlUi.setNumeralPref(this, chosen)
+                    recreate()
+                }
+            },
         )
 
-        // Section 2: Background Update Checks (WorkManager)
+        // Section 2: Battery-Safe Background Update Checks
         sectionHeader(getString(R.string.settings_updates))
-        val intervalLabel = when (SahlUi.bgIntervalHours(this)) {
-            6L -> getString(R.string.interval_6h)
-            24L -> getString(R.string.interval_24h)
-            else -> getString(R.string.interval_12h)
+        val intervalHours = UpdateScheduler.normalizeIntervalHours(SahlUi.bgIntervalHours(this))
+        val intervalLabel = when (intervalHours) {
+            SahlUi.INTERVAL_OFF -> getString(R.string.interval_off)
+            SahlUi.INTERVAL_12H -> getString(R.string.interval_12h)
+            SahlUi.INTERVAL_WEEKLY -> getString(R.string.interval_weekly)
+            else -> getString(R.string.interval_24h)
         }
         cardGroup(
-            toggleRow(
-                getString(R.string.settings_bg_enabled),
-                getString(R.string.settings_bg_sub),
-                SahlUi.bgChecksEnabled(this),
-            ) { enabled ->
-                SahlUi.setBgChecksEnabled(this, enabled)
-                if (enabled && Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
-                }
-                UpdateScheduler.syncSchedule(this)
-            },
-            clickRow(getString(R.string.settings_bg_interval), intervalLabel) {
+            clickRow(
+                getString(R.string.settings_bg_interval),
+                "$intervalLabel · ${getString(R.string.settings_bg_sub)}",
+            ) {
                 showChoiceDialog(
                     title = getString(R.string.settings_bg_interval),
                     options = listOf(
-                        "6" to getString(R.string.interval_6h),
-                        "12" to getString(R.string.interval_12h),
-                        "24" to getString(R.string.interval_24h),
+                        SahlUi.INTERVAL_OFF.toString() to getString(R.string.interval_off),
+                        SahlUi.INTERVAL_12H.toString() to getString(R.string.interval_12h),
+                        SahlUi.INTERVAL_24H.toString() to getString(R.string.interval_24h),
+                        SahlUi.INTERVAL_WEEKLY.toString() to getString(R.string.interval_weekly),
                     ),
-                    selected = SahlUi.bgIntervalHours(this).toString(),
+                    selected = intervalHours.toString(),
                 ) { chosen ->
-                    SahlUi.setBgIntervalHours(this, chosen.toLongOrNull() ?: 12L)
+                    val hours = chosen.toLongOrNull() ?: SahlUi.INTERVAL_24H
+                    SahlUi.setBgIntervalHours(this, hours)
+                    if (hours > 0L && Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+                    }
                     UpdateScheduler.syncSchedule(this)
                     recreate()
                 }
             },
-            toggleRow(
+            pillToggleRow(
                 getString(R.string.settings_wifi_only),
-                "",
+                getString(R.string.settings_wifi_only_sub),
                 SahlUi.wifiOnly(this),
             ) { wifiOnly ->
                 SahlUi.setWifiOnly(this, wifiOnly)
@@ -211,14 +238,14 @@ class SettingsActivity : SahlActivity() {
         val currentToken = SahlUi.githubToken(this)
         val tokenStatus = if (currentToken.isNotBlank()) "••••${currentToken.takeLast(4)}" else getString(R.string.settings_github_token_sub)
         cardGroup(
-            toggleRow(
+            pillToggleRow(
                 getString(R.string.settings_strict_sha),
                 getString(R.string.settings_strict_sha_sub),
                 SahlUi.strictShaRequired(this),
             ) { strict ->
                 SahlUi.setStrictShaRequired(this, strict)
             },
-            toggleRow(
+            pillToggleRow(
                 getString(R.string.settings_remote_catalog),
                 getString(R.string.settings_remote_catalog_sub),
                 SahlUi.remoteCatalogEnabled(this),
@@ -231,6 +258,7 @@ class SettingsActivity : SahlActivity() {
             clickRow(getString(R.string.settings_clear_cache), "") {
                 ApkDownloaderAndInstaller.cleanCachedApks(this)
                 GitHubReleaseClient.clearCache(this)
+                GitHubRepoDiscovery.clearCache(this)
                 CatalogRepository.clearRemoteCache(this)
                 Toast.makeText(this, getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show()
             },
@@ -239,7 +267,7 @@ class SettingsActivity : SahlActivity() {
         // Section 4: About & Pinned Fingerprint
         sectionHeader(getString(R.string.settings_about))
         val aboutRow = clickRow(
-            getString(R.string.settings_about_sub, BuildConfig.VERSION_NAME),
+            NumeralFormatter.format(this, getString(R.string.settings_about_sub, BuildConfig.VERSION_NAME)),
             CatalogRepository.PINNED_SIGNING_CERT_SHA256,
         ) {
             val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
