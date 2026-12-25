@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "signingCertSha256": "29749f664c0b22349814f710f6d856fb3d857b15b9e8a217cbfa4b74e66c79be",
   "apps": [
     {
@@ -102,6 +102,39 @@
       "accent": "#2A6B84"
     },
     {
+      "id": "sahl_calendar",
+      "packageName": "com.sahl.calendar",
+      "repo": "AliSherif1309/SahlCalendar",
+      "nameEn": "Sahl Calendar",
+      "nameAr": "تقويم سهل",
+      "summaryEn": "Hijri & Gregorian calendar with calm schedules.",
+      "summaryAr": "تقويم هجري وميلادي بسيط لتنظيم المواعيد.",
+      "category": "productivity",
+      "accent": "#186655"
+    },
+    {
+      "id": "sahl_clock",
+      "packageName": "com.sahl.clock",
+      "repo": "AliSherif1309/SahlClock",
+      "nameEn": "Sahl Clock",
+      "nameAr": "ساعة سهل",
+      "summaryEn": "Alarms, timers, stopwatch, and world clock.",
+      "summaryAr": "منبّه ومؤقت وساعة إيقاف وساعة عالمية.",
+      "category": "productivity",
+      "accent": "#2C6358"
+    },
+    {
+      "id": "sahl_calc",
+      "packageName": "com.sahl.calc",
+      "repo": "AliSherif1309/SahlCalc",
+      "nameEn": "Sahl Calc",
+      "nameAr": "سهل حاسبة",
+      "summaryEn": "Fast, clean scientific & everyday calculator.",
+      "summaryAr": "آلة حاسبة يومية وعلمية سريعة وبسيطة.",
+      "category": "productivity",
+      "accent": "#3C6E63"
+    },
+    {
       "id": "sahl_pdf",
       "packageName": "com.aly.sahlpdf",
       "repo": "AliSherif1309/SahlPDF",
@@ -118,10 +151,21 @@
       "repo": "AliSherif1309/SahlVoice",
       "nameEn": "Sahl Voice",
       "nameAr": "سهل فويس",
-      "summaryEn": "Clear voice recorder and audio notes.",
-      "summaryAr": "مسجّل صوتي واضح وملاحظات صوتية مرتّبة.",
+      "summaryEn": "Clear voice notes and speech companion.",
+      "summaryAr": "ملاحظات صوتية واضحة وتجربة صوتية سلسة.",
       "category": "media",
       "accent": "#8F4A24"
+    },
+    {
+      "id": "sahl_recorder",
+      "packageName": "com.sahl.recorder",
+      "repo": "AliSherif1309/SahlRecorder",
+      "nameEn": "Sahl Recorder",
+      "nameAr": "سهل للتسجيل",
+      "summaryEn": "High-clarity offline audio recorder.",
+      "summaryAr": "مسجّل صوتي عالي النقاء يعمل دون إنترنت.",
+      "category": "media",
+      "accent": "#8C3B3B"
     },
     {
       "id": "sahl_camera",
@@ -155,6 +199,17 @@
       "summaryAr": "مدير ملفات محلي واضح وسريع التصفح.",
       "category": "media",
       "accent": "#3E698A"
+    },
+    {
+      "id": "sahl_weather",
+      "packageName": "com.sahl.weather",
+      "repo": "AliSherif1309/SahlWeather",
+      "nameEn": "Sahl Weather",
+      "nameAr": "سهل للطقس",
+      "summaryEn": "Calm, privacy-first weather forecasts.",
+      "summaryAr": "توقعات الطقس بواجهة هادئة تحترم الخصوصية.",
+      "category": "system",
+      "accent": "#2E6A88"
     },
     {
       "id": "sahl_maps",

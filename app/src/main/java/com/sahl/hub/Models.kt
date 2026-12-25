@@ -12,6 +12,7 @@ data class CatalogApp(
     val accent: String,
     val apkMatch: String? = null,
     val isTv: Boolean = false,
+    val autoDiscovered: Boolean = false,
 ) {
     fun displayName(arabic: Boolean): String =
         if (arabic && nameAr.isNotBlank()) nameAr else nameEn
@@ -25,6 +26,13 @@ data class Catalog(
     val signingCertSha256: String,
     val apps: List<CatalogApp>,
     val fromRemote: Boolean,
+)
+
+data class DiscoveredRepo(
+    val name: String,
+    val fullName: String,
+    val description: String,
+    val htmlUrl: String,
 )
 
 data class ReleaseAsset(
@@ -87,4 +95,11 @@ data class AppEntryState(
 
     val isUpToDate: Boolean
         get() = installed.isInstalled && release != null && !hasUpdate
+
+    /**
+     * Auto-discovered GitHub repos are only surfaced once they have at least one published
+     * GitHub Release with an APK asset (or are already installed on the device).
+     */
+    val isVisibleInList: Boolean
+        get() = !app.autoDiscovered || release != null || installed.isInstalled
 }

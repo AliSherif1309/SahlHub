@@ -20,15 +20,16 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
- * Downloads a release APK from GitHub, verifies:
+ * Queries installed Sahl apps (using both `com.sahl.action.UNION_APP` dynamic discovery and
+ * explicit `<queries>` — zero `QUERY_ALL_PACKAGES`), downloads release APKs from GitHub, and
+ * verifies:
  * 1. SHA-256 digest against `SHA256SUMS(.txt)` (when published, or strictly required if enabled).
- * 2. Archive package ID matches the catalog entry.
+ * 2. Archive package ID matches the catalog entry (or valid Sahl namespace for auto-discovered apps).
  * 3. Archive signing certificate SHA-256 fingerprint matches the pinned `CN=Sahl Apps` key.
- *
- * Only after all cryptographic checks succeed is the APK moved into `cacheDir/apks/` and
- * handed to Android's package installer via [ApkInstallProvider].
  */
 object ApkDownloaderAndInstaller {
+
+    const val ACTION_UNION_APP = "com.sahl.action.UNION_APP"
 
     private const val MAX_APK_BYTES = 250L * 1024L * 1024L
     private const val APK_DIR = "apks"
@@ -49,7 +50,62 @@ object ApkDownloaderAndInstaller {
         val error: VerifyError? = null,
     )
 
-    fun getInstalledInfo(context: Context, packageName: String): InstalledInfo {
+    /**
+     * Dynamically detects all installed Sahl Suite apps advertising `com.sahl.action.UNION_APP`
+     * without requiring `QUERY_ALL_PACKAGES` or future manifest updates.
+     */
+    fun queryUnionInstalledPackages(context: Context): Map<String, InstalledInfo> {
+        val pm = context.packageManager
+        val intent = Intent(ACTION_UNION_APP)
+        val resolved = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
+        }.getOrElse { emptyList() }
+
+        val map = LinkedHashMap<String, InstalledInfo>()
+        for (ri in resolved) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (map.containsKey(pkg)) continue
+            val info = getInstalledInfoDirect(context, pkg)
+            if (info.isInstalled) {
+                map[pkg] = info
+            }
+        }
+        return map
+    }
+
+    /**
+     * Builds a lookup from normalized package suffix (e.g. `"clock"` from `"com.sahl.clock"`)
+     * to exact installed package name so auto-discovered GitHub repos match installed apps.
+     */
+    fun buildUnionSuffixMap(unionInstalled: Map<String, InstalledInfo>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (pkg in unionInstalled.keys) {
+            val tail = pkg.substringAfterLast('.').lowercase()
+            if (tail.isNotEmpty()) {
+                out[tail] = pkg
+                if (tail.startsWith("sahl") && tail.length > 4) {
+                    out[tail.removePrefix("sahl")] = pkg
+                }
+            }
+        }
+        return out
+    }
+
+    fun getInstalledInfo(
+        context: Context,
+        packageName: String,
+        unionInstalled: Map<String, InstalledInfo> = emptyMap(),
+    ): InstalledInfo {
+        unionInstalled[packageName]?.let { return it }
+        return getInstalledInfoDirect(context, packageName)
+    }
+
+    private fun getInstalledInfoDirect(context: Context, packageName: String): InstalledInfo {
         val pm = context.packageManager
         return try {
             val info = if (Build.VERSION.SDK_INT >= 33) {
@@ -128,7 +184,7 @@ object ApkDownloaderAndInstaller {
             val sigCheck = verifyApkArchive(
                 context = context,
                 apkFile = tmpFile,
-                expectedPackageName = app.packageName,
+                app = app,
                 expectedCertSha256 = CatalogRepository.PINNED_SIGNING_CERT_SHA256,
             )
             if (sigCheck != null) {
@@ -233,7 +289,7 @@ object ApkDownloaderAndInstaller {
     private fun verifyApkArchive(
         context: Context,
         apkFile: File,
-        expectedPackageName: String,
+        app: CatalogApp,
         expectedCertSha256: String,
     ): VerifyError? {
         val pm = context.packageManager
@@ -248,7 +304,13 @@ object ApkDownloaderAndInstaller {
             pm.getPackageArchiveInfo(apkFile.path, flags)
         } ?: return VerifyError.SignatureMismatch
 
-        if (archive.packageName != expectedPackageName) {
+        val pkgOk = if (app.autoDiscovered) {
+            val actual = archive.packageName.orEmpty()
+            actual.startsWith("com.sahl.") || actual.startsWith("com.aly.")
+        } else {
+            archive.packageName == app.packageName
+        }
+        if (!pkgOk) {
             return VerifyError.PackageMismatch
         }
 

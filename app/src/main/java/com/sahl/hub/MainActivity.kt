@@ -28,6 +28,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -67,7 +68,6 @@ class MainActivity : SahlActivity() {
     override fun onResume() {
         super.onResume()
         refreshInstalledOnly()
-        // If user just returned from granting "Install unknown apps", resume their pending install
         val pending = pendingInstallApp
         if (pending != null && ApkDownloaderAndInstaller.canRequestInstalls(this)) {
             pendingInstallApp = null
@@ -137,10 +137,15 @@ class MainActivity : SahlActivity() {
             setPadding(dp(16), dp(4), dp(16), dp(24))
         }
 
-        // Hero Status Card (Sahl Emerald)
+        // Hero Status Card (Sahl Emerald + Gold border)
         val heroCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = SahlUi.shape(if (p.dark) SahlUi.EMERALD_DEEP else SahlUi.EMERALD, dp(20))
+            background = SahlUi.shape(
+                if (p.dark) SahlUi.EMERALD_CARD else SahlUi.EMERALD,
+                dp(20),
+                dp(1),
+                if (p.dark) 0x66E5BC54 else Color.TRANSPARENT,
+            )
             setPadding(dp(18), dp(16), dp(18), dp(16))
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
         }
@@ -169,7 +174,7 @@ class MainActivity : SahlActivity() {
         ) {
             refreshAll(syncRemoteCatalog = true)
         }.apply {
-            setTextColor(0xFF14241E.toInt())
+            setTextColor(0xFF091E18.toInt())
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) }
         }
         heroHeader.addView(heroTextCol)
@@ -178,8 +183,8 @@ class MainActivity : SahlActivity() {
 
         heroProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
-            progressTintList = ColorStateList.valueOf(SahlUi.GOLD)
-            indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD)
+            progressTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
+            indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(6)).apply { topMargin = dp(10) }
             visibility = View.GONE
         }
@@ -233,7 +238,7 @@ class MainActivity : SahlActivity() {
         searchBox.addView(searchClearBtn)
         content.addView(searchBox)
 
-        // Filter Tabs (All / Updates / Installed / Discover)
+        // Filter Tabs
         val tabsScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) }
@@ -242,7 +247,7 @@ class MainActivity : SahlActivity() {
         tabsScroll.addView(tabsRow)
         content.addView(tabsScroll)
 
-        // Category Filter Chips
+        // Category Chips
         val catScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
@@ -266,10 +271,15 @@ class MainActivity : SahlActivity() {
     private fun loadInitialState() {
         val loaded = CatalogRepository.loadLocal(this)
         catalog = loaded
+        val unionInstalled = ApkDownloaderAndInstaller.queryUnionInstalledPackages(this)
+        val unionSuffix = ApkDownloaderAndInstaller.buildUnionSuffixMap(unionInstalled)
+        val cachedDiscovered = GitHubRepoDiscovery.loadCached(this)
+        val mergedApps = GitHubRepoDiscovery.mergeWithCatalog(loaded.apps, cachedDiscovered, unionSuffix)
         val cachedReleases = GitHubReleaseClient.loadCachedReleases(this)
+
         entries.clear()
-        for (app in loaded.apps) {
-            val installed = ApkDownloaderAndInstaller.getInstalledInfo(this, app.packageName)
+        for (app in mergedApps) {
+            val installed = ApkDownloaderAndInstaller.getInstalledInfo(this, app.packageName, unionInstalled)
             val cached = cachedReleases[app.repo]
             entries[app.packageName] = AppEntryState(
                 app = app,
@@ -283,8 +293,9 @@ class MainActivity : SahlActivity() {
 
     private fun refreshInstalledOnly() {
         if (entries.isEmpty()) return
+        val unionInstalled = ApkDownloaderAndInstaller.queryUnionInstalledPackages(this)
         for ((pkg, state) in entries) {
-            val installed = ApkDownloaderAndInstaller.getInstalledInfo(this, pkg)
+            val installed = ApkDownloaderAndInstaller.getInstalledInfo(this, pkg, unionInstalled)
             entries[pkg] = state.copy(installed = installed)
         }
         renderAll()
@@ -301,13 +312,17 @@ class MainActivity : SahlActivity() {
             } else {
                 catalog ?: CatalogRepository.loadLocal(this)
             }
+            val unionInstalled = ApkDownloaderAndInstaller.queryUnionInstalledPackages(this)
+            val unionSuffix = ApkDownloaderAndInstaller.buildUnionSuffixMap(unionInstalled)
+            val discoveredRepos = GitHubRepoDiscovery.syncDiscoveredRepos(this).repos
+            val mergedApps = GitHubRepoDiscovery.mergeWithCatalog(activeCatalog.apps, discoveredRepos, unionSuffix)
             val cachedMap = GitHubReleaseClient.loadCachedReleases(this).toMutableMap()
 
             runOnUiThread {
                 catalog = activeCatalog
-                for (app in activeCatalog.apps) {
+                for (app in mergedApps) {
                     val existing = entries[app.packageName]
-                    val installed = ApkDownloaderAndInstaller.getInstalledInfo(this, app.packageName)
+                    val installed = ApkDownloaderAndInstaller.getInstalledInfo(this, app.packageName, unionInstalled)
                     entries[app.packageName] = AppEntryState(
                         app = app,
                         installed = installed,
@@ -319,10 +334,8 @@ class MainActivity : SahlActivity() {
                 renderAll()
             }
 
-            // Fetch all apps in parallel (up to 4 threads) using ETag conditional requests
-            val apps = activeCatalog.apps
-            val latch = java.util.concurrent.CountDownLatch(apps.size)
-            for (app in apps) {
+            val latch = CountDownLatch(mergedApps.size)
+            for (app in mergedApps) {
                 networkExecutor.execute {
                     try {
                         val existingCache = synchronized(cachedMap) { cachedMap[app.repo] }
@@ -359,6 +372,9 @@ class MainActivity : SahlActivity() {
         }
     }
 
+    private fun visibleEntries(): List<AppEntryState> =
+        entries.values.filter { it.isVisibleInList }
+
     private fun renderAll() {
         renderHero()
         renderTabs()
@@ -367,19 +383,22 @@ class MainActivity : SahlActivity() {
     }
 
     private fun renderHero() {
-        val all = entries.values.toList()
-        val installedCount = all.count { it.installed.isInstalled }
-        val updateCount = all.count { it.hasUpdate }
+        val visible = visibleEntries()
+        val installedCount = visible.count { it.installed.isInstalled }
+        val updateCount = visible.count { it.hasUpdate }
 
         if (refreshing.get()) {
             heroTitle.text = getString(R.string.summary_checking)
         } else if (updateCount > 0) {
-            heroTitle.text = getString(R.string.summary_updates_ready, updateCount)
+            heroTitle.text = NumeralFormatter.format(this, getString(R.string.summary_updates_ready, updateCount))
         } else {
-            heroTitle.text = getString(R.string.summary_all_up_to_date, installedCount)
+            heroTitle.text = NumeralFormatter.format(this, getString(R.string.summary_all_up_to_date, installedCount))
         }
 
-        heroSubtitle.text = getString(R.string.summary_installed_count, installedCount, all.size)
+        heroSubtitle.text = NumeralFormatter.format(
+            this,
+            getString(R.string.summary_installed_count, installedCount, visible.size),
+        )
 
         val lastChecked = SahlUi.formatTimestamp(this, SahlUi.lastCheckMs(this))
         val sourceText = if (catalog?.fromRemote == true) {
@@ -392,16 +411,16 @@ class MainActivity : SahlActivity() {
 
     private fun renderTabs() {
         tabsRow.removeAllViews()
-        val all = entries.values
-        val updatesCount = all.count { it.hasUpdate }
-        val installedCount = all.count { it.installed.isInstalled }
-        val availableCount = all.count { !it.installed.isInstalled }
+        val visible = visibleEntries()
+        val updatesCount = visible.count { it.hasUpdate }
+        val installedCount = visible.count { it.installed.isInstalled }
+        val availableCount = visible.count { !it.installed.isInstalled }
 
         val tabs = listOf(
-            FilterTab.ALL to "${getString(R.string.filter_all)} (${all.size})",
-            FilterTab.UPDATES to "${getString(R.string.filter_updates)} ($updatesCount)",
-            FilterTab.INSTALLED to "${getString(R.string.filter_installed)} ($installedCount)",
-            FilterTab.AVAILABLE to "${getString(R.string.filter_available)} ($availableCount)",
+            FilterTab.ALL to "${getString(R.string.filter_all)} (${NumeralFormatter.formatInt(this, visible.size)})",
+            FilterTab.UPDATES to "${getString(R.string.filter_updates)} (${NumeralFormatter.formatInt(this, updatesCount)})",
+            FilterTab.INSTALLED to "${getString(R.string.filter_installed)} (${NumeralFormatter.formatInt(this, installedCount)})",
+            FilterTab.AVAILABLE to "${getString(R.string.filter_available)} (${NumeralFormatter.formatInt(this, availableCount)})",
         )
         for ((tab, title) in tabs) {
             val chip = SahlUi.chip(this, title, p, selected = activeTab == tab) {
@@ -430,7 +449,8 @@ class MainActivity : SahlActivity() {
             val pill = TextView(this).apply {
                 text = title
                 textSize = 12f
-                setTypeface(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                typeface = SahlUi.thmanyah(context, bold = selected)
+                    ?: Typeface.create(typeface, if (selected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(if (selected) p.green else p.muted)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
                 background = SahlUi.ripple(
@@ -456,7 +476,7 @@ class MainActivity : SahlActivity() {
         val arabic = SahlUi.isArabic(this)
         val q = searchQuery.lowercase()
 
-        val filtered = entries.values.filter { s ->
+        val filtered = visibleEntries().filter { s ->
             val tabOk = when (activeTab) {
                 FilterTab.ALL -> true
                 FilterTab.UPDATES -> s.hasUpdate
@@ -474,6 +494,7 @@ class MainActivity : SahlActivity() {
         }.sortedWith(
             compareByDescending<AppEntryState> { it.hasUpdate }
                 .thenByDescending { it.installed.isInstalled }
+                .thenByDescending { it.release != null }
                 .thenBy { it.app.displayName(arabic).lowercase() }
         )
 
@@ -527,11 +548,8 @@ class MainActivity : SahlActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        // App Icon: use actual installed app icon when available, otherwise clean monogram badge
-        val iconHolder = buildAppIconView(app, state.installed.isInstalled, accent, arabic)
-        topRow.addView(iconHolder)
+        topRow.addView(buildAppIconView(app, state.installed.isInstalled, accent, arabic))
 
-        // Middle column: title, badges, summary
         val infoCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12); marginEnd = dp(8) }
@@ -549,6 +567,10 @@ class MainActivity : SahlActivity() {
             nameRow.addView(SahlUi.badge(this, getString(R.string.tv_badge), p.surfaceAlt, p.muted, p.ring).apply {
                 layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) }
             })
+        } else if (app.autoDiscovered) {
+            nameRow.addView(SahlUi.badge(this, getString(R.string.badge_discovered), p.greenSoft, p.green).apply {
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) }
+            })
         }
         infoCol.addView(nameRow)
 
@@ -558,13 +580,9 @@ class MainActivity : SahlActivity() {
             setPadding(0, dp(2), 0, 0)
         })
         topRow.addView(infoCol)
-
-        // Right primary action button
-        val actionBtn = buildCardActionButton(state)
-        topRow.addView(actionBtn)
+        topRow.addView(buildCardActionButton(state))
         card.addView(topRow)
 
-        // Bottom meta row: version info + verification badge + size
         val metaRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -572,22 +590,31 @@ class MainActivity : SahlActivity() {
         }
 
         val versionText = when {
-            state.hasUpdate && rel != null -> getString(
-                R.string.version_pair,
-                VersionComparator.formatTagDisplay(state.installed.versionName ?: "?"),
-                VersionComparator.formatTagDisplay(rel.tagName),
+            state.hasUpdate && rel != null -> NumeralFormatter.format(
+                this,
+                getString(
+                    R.string.version_pair,
+                    VersionComparator.formatTagDisplay(state.installed.versionName ?: "?"),
+                    VersionComparator.formatTagDisplay(rel.tagName),
+                ),
             )
-            state.installed.isInstalled -> getString(
-                R.string.version_installed,
-                VersionComparator.formatTagDisplay(state.installed.versionName ?: "?"),
+            state.installed.isInstalled -> NumeralFormatter.format(
+                this,
+                getString(
+                    R.string.version_installed,
+                    VersionComparator.formatTagDisplay(state.installed.versionName ?: "?"),
+                ),
             )
-            rel != null -> getString(
-                R.string.version_latest,
-                VersionComparator.formatTagDisplay(rel.tagName),
+            rel != null -> NumeralFormatter.format(
+                this,
+                getString(
+                    R.string.version_latest,
+                    VersionComparator.formatTagDisplay(rel.tagName),
+                ),
             )
             state.status == CheckStatus.CHECKING -> getString(R.string.status_checking)
             state.status == CheckStatus.NO_RELEASE -> getString(R.string.status_no_release)
-            state.status == CheckStatus.ERROR -> getString(R.string.status_error)
+            state.status == CheckStatus.ERROR -> getString(R.string.status_no_release)
             else -> ""
         }
 
@@ -601,14 +628,13 @@ class MainActivity : SahlActivity() {
         }
 
         if (rel != null) {
-            val sizeStr = SahlUi.formatSize(rel.apkSizeBytes)
+            val sizeStr = SahlUi.formatSize(this, rel.apkSizeBytes)
             if (sizeStr.isNotEmpty()) {
                 metaRow.addView(SahlUi.label(this, sizeStr, p, 11.5f, color = p.muted).apply {
                     layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(8) }
                 })
             }
 
-            // Verification indicator icon
             val hasSha = !rel.expectedSha256.isNullOrBlank()
             val shield = ImageView(this).apply {
                 setImageResource(R.drawable.ic_verified)
@@ -619,7 +645,7 @@ class MainActivity : SahlActivity() {
             metaRow.addView(shield)
             metaRow.addView(SahlUi.label(
                 this,
-                if (hasSha) "SHA-256" else "Sahl Key",
+                getString(if (hasSha) R.string.badge_sha_verified else R.string.badge_key_verified),
                 p,
                 11f,
                 bold = hasSha,
@@ -631,7 +657,6 @@ class MainActivity : SahlActivity() {
 
         card.addView(metaRow)
 
-        // Download / verification progress bar if currently active
         val progress = state.downloadProgress
         if (progress != null) {
             val progWrap = LinearLayout(this).apply {
@@ -641,7 +666,7 @@ class MainActivity : SahlActivity() {
             val labelText = if (progress < 0) {
                 getString(R.string.verifying)
             } else {
-                getString(R.string.downloading, progress)
+                NumeralFormatter.format(this, getString(R.string.downloading, progress))
             }
             progWrap.addView(SahlUi.label(this, labelText, p, 12f, bold = true, color = p.green))
             progWrap.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -678,11 +703,11 @@ class MainActivity : SahlActivity() {
             .uppercase()
         return FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(size, size)
-            background = SahlUi.shape(accent, dp(14))
+            background = SahlUi.shape(accent, dp(14), dp(1), 0x55E5BC54)
             addView(TextView(context).apply {
                 text = initial
                 textSize = 15f
-                setTypeface(typeface, Typeface.BOLD)
+                typeface = SahlUi.thmanyah(context, bold = true) ?: Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
                 layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
@@ -709,7 +734,7 @@ class MainActivity : SahlActivity() {
                     compact = true,
                 ) {
                     startDownloadAndInstall(state.app, rel)
-                }.apply { setTextColor(0xFF14241E.toInt()) }
+                }.apply { setTextColor(0xFF091E18.toInt()) }
             }
             !state.installed.isInstalled && rel != null -> {
                 SahlUi.pillButton(
@@ -777,7 +802,7 @@ class MainActivity : SahlActivity() {
         detailRow(getString(R.string.details_repo), app.repo, mono = true)
 
         if (rel != null) {
-            val sizePart = SahlUi.formatSize(rel.apkSizeBytes).let { if (it.isNotEmpty()) " ($it)" else "" }
+            val sizePart = SahlUi.formatSize(this, rel.apkSizeBytes).let { if (it.isNotEmpty()) " ($it)" else "" }
             detailRow(getString(R.string.details_asset), "${rel.apkName}$sizePart", mono = true)
             if (rel.publishedAt.isNotBlank()) {
                 detailRow(getString(R.string.details_published), SahlUi.formatIsoDate(this, rel.publishedAt))
