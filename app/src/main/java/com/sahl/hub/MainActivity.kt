@@ -34,24 +34,32 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : SahlActivity() {
 
-    private enum class FilterTab { ALL, UPDATES, INSTALLED, AVAILABLE }
-
     private val networkExecutor = Executors.newFixedThreadPool(4)
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val refreshing = AtomicBoolean(false)
+    private val batchRunning = AtomicBoolean(false)
+    private val batchCancelled = AtomicBoolean(false)
 
     private var catalog: Catalog? = null
     private val entries = LinkedHashMap<String, AppEntryState>()
-    private var activeTab = FilterTab.ALL
+    private var activeTab = StoreFilter.ALL
     private var activeCategory = "all"
     private var searchQuery = ""
-    private var pendingInstallApp: CatalogApp? = null
+    private var pendingInstallRequest: PendingInstallAction? = null
+    private var activeBatchProgress: BatchProgress? = null
+    private var lastBatchSummary: BatchSummary? = null
+
+    private sealed class PendingInstallAction {
+        data class Single(val app: CatalogApp, val release: ReleaseInfo, val isUpdate: Boolean) : PendingInstallAction()
+        data class Batch(val mode: BatchMode, val items: List<AppEntryState>) : PendingInstallAction()
+    }
 
     private lateinit var heroTitle: TextView
     private lateinit var heroSubtitle: TextView
     private lateinit var heroMeta: TextView
     private lateinit var heroProgress: ProgressBar
     private lateinit var heroActionBtn: TextView
+    private lateinit var batchContainer: LinearLayout
     private lateinit var tabsRow: LinearLayout
     private lateinit var categoryRow: LinearLayout
     private lateinit var listContainer: LinearLayout
@@ -68,10 +76,13 @@ class MainActivity : SahlActivity() {
     override fun onResume() {
         super.onResume()
         refreshInstalledOnly()
-        val pending = pendingInstallApp
+        val pending = pendingInstallRequest
         if (pending != null && ApkDownloaderAndInstaller.canRequestInstalls(this)) {
-            pendingInstallApp = null
-            ApkDownloaderAndInstaller.launchInstaller(this, pending)
+            pendingInstallRequest = null
+            when (pending) {
+                is PendingInstallAction.Single -> startDownloadAndInstall(pending.app, pending.release, pending.isUpdate)
+                is PendingInstallAction.Batch -> startBatchQueue(pending.mode, pending.items)
+            }
         }
     }
 
@@ -195,6 +206,13 @@ class MainActivity : SahlActivity() {
         }
         heroCard.addView(heroMeta)
         content.addView(heroCard)
+
+        // Batch Queue Banner / Live Progress / Summary Container
+        batchContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        content.addView(batchContainer)
 
         // Search Box
         val searchBox = LinearLayout(this).apply {
@@ -351,6 +369,7 @@ class MainActivity : SahlActivity() {
                                 errorMessage = outcome.error,
                             )
                             renderHero()
+                            renderBatchArea()
                             renderTabs()
                             renderList()
                         }
@@ -377,9 +396,209 @@ class MainActivity : SahlActivity() {
 
     private fun renderAll() {
         renderHero()
+        renderBatchArea()
         renderTabs()
         renderCategories()
         renderList()
+    }
+
+    private fun renderBatchArea() {
+        batchContainer.removeAllViews()
+        val arabic = SahlUi.isArabic(this)
+
+        // 1. Live Queue Progress Card
+        val progress = activeBatchProgress
+        if (progress != null) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = SahlUi.shape(
+                    if (p.dark) SahlUi.EMERALD_CARD else SahlUi.EMERALD,
+                    dp(18),
+                    dp(1),
+                    SahlUi.GOLD,
+                )
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+            }
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(10) }
+            }
+            val titleFmt = if (progress.mode == BatchMode.UPDATE) {
+                R.string.batch_updating_progress
+            } else {
+                R.string.batch_installing_progress
+            }
+            val titleText = NumeralFormatter.format(
+                this,
+                getString(titleFmt, progress.currentIndex, progress.total, progress.app.displayName(arabic)),
+            )
+            textCol.addView(SahlUi.label(this, titleText, p, 14f, bold = true, color = Color.WHITE))
+
+            val phaseText = when {
+                batchCancelled.get() -> getString(R.string.batch_cancelling)
+                progress.percent == -1 -> getString(R.string.batch_phase_verifying)
+                progress.percent == -2 -> getString(R.string.batch_phase_installing)
+                else -> NumeralFormatter.format(this, getString(R.string.downloading, progress.percent.coerceIn(0, 100)))
+            }
+            textCol.addView(SahlUi.label(this, phaseText, p, 12f, color = 0xFFD9ECE5.toInt()).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            topRow.addView(textCol)
+
+            val cancelBtn = SahlUi.pillButton(
+                this,
+                getString(R.string.cancel),
+                primary = false,
+                p = p,
+                compact = true,
+            ) {
+                batchCancelled.set(true)
+                renderBatchArea()
+            }.apply {
+                setTextColor(SahlUi.GOLD_BRIGHT)
+                background = SahlUi.ripple(
+                    SahlUi.shape(Color.TRANSPARENT, dp(18), dp(1), 0x99E5BC54.toInt()),
+                    SahlUi.GOLD,
+                    dp(18),
+                )
+            }
+            topRow.addView(cancelBtn)
+            card.addView(topRow)
+
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                isIndeterminate = progress.percent < 0
+                if (progress.percent >= 0) this.progress = progress.percent
+                progressTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
+                indeterminateTintList = ColorStateList.valueOf(SahlUi.GOLD_BRIGHT)
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(7)).apply { topMargin = dp(10) }
+            }
+            card.addView(bar)
+            batchContainer.addView(card)
+            return
+        }
+
+        // 2. Brief Completion Summary Banner
+        val summary = lastBatchSummary
+        if (summary != null) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = SahlUi.shape(p.greenSoft, dp(16), dp(1), if (summary.failed > 0 || summary.cancelled) p.gold else p.green)
+                setPadding(dp(14), dp(12), dp(12), dp(12))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+            }
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+            }
+            val headline = if (summary.cancelled) {
+                getString(R.string.batch_summary_cancelled, summary.succeeded)
+            } else if (summary.mode == BatchMode.UPDATE) {
+                getString(R.string.batch_summary_updated, summary.succeeded, summary.total)
+            } else {
+                getString(R.string.batch_summary_installed, summary.succeeded, summary.total)
+            }
+            textCol.addView(SahlUi.label(this, NumeralFormatter.format(this, headline), p, 13.5f, bold = true, color = p.green))
+            val issues = summary.failed + summary.skipped
+            if (issues > 0 && !summary.cancelled) {
+                textCol.addView(SahlUi.label(
+                    this,
+                    NumeralFormatter.format(this, getString(R.string.batch_summary_with_issues, summary.succeeded, issues)),
+                    p,
+                    12f,
+                    color = p.muted,
+                ))
+            }
+            card.addView(textCol)
+            card.addView(SahlUi.pillButton(this, getString(R.string.dismiss), primary = false, p = p, compact = true) {
+                lastBatchSummary = null
+                renderBatchArea()
+            })
+            batchContainer.addView(card)
+        }
+
+        val visible = visibleEntries()
+        val updatable = BatchInstallQueue.orderForUpdateBatch(visible, packageName, arabic)
+        val isTv = ApkDownloaderAndInstaller.isTvDevice(this)
+        val installable = BatchInstallQueue.eligibleForInstallAll(visible, isTvDevice = isTv, arabic = arabic)
+
+        // 3. Sleek Sahl Gold "Update All" Banner (2+ available updates)
+        if (updatable.size >= 2) {
+            val banner = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = SahlUi.ripple(
+                    SahlUi.shape(SahlUi.GOLD, dp(18)),
+                    SahlUi.EMERALD_DEEP,
+                    dp(18),
+                )
+                setPadding(dp(16), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { requestBatchOrPermission(BatchMode.UPDATE, updatable) }
+            }
+            val icon = ImageView(this).apply {
+                setImageResource(R.drawable.ic_download)
+                imageTintList = ColorStateList.valueOf(SahlUi.EMERALD_DEEP)
+                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(10) }
+            }
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            }
+            col.addView(SahlUi.label(
+                this,
+                NumeralFormatter.format(this, getString(R.string.update_all_count, updatable.size)),
+                p,
+                15f,
+                bold = true,
+                color = SahlUi.EMERALD_DEEP,
+            ))
+            col.addView(SahlUi.label(
+                this,
+                getString(R.string.update_all_sub),
+                p,
+                11.5f,
+                color = 0xFF1F3E34.toInt(),
+            ))
+            banner.addView(icon)
+            banner.addView(col)
+            batchContainer.addView(banner)
+        }
+
+        // 4. Secondary "Install All" Pill (2+ compatible uninstalled apps)
+        if (installable.size >= 2) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.START
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            }
+            val pill = SahlUi.pillButton(
+                this,
+                NumeralFormatter.format(this, getString(R.string.install_all_count, installable.size)),
+                primary = false,
+                p = p,
+                compact = true,
+            ) {
+                showInstallAllSheet(installable)
+            }.apply {
+                setTextColor(if (p.dark) SahlUi.GOLD_BRIGHT else p.green)
+                background = SahlUi.ripple(
+                    SahlUi.shape(p.surface, dp(18), dp(1), if (p.dark) 0x66E5BC54 else p.ring),
+                    p.gold,
+                    dp(18),
+                )
+            }
+            row.addView(pill)
+            batchContainer.addView(row)
+        }
     }
 
     private fun renderHero() {
@@ -415,12 +634,14 @@ class MainActivity : SahlActivity() {
         val updatesCount = visible.count { it.hasUpdate }
         val installedCount = visible.count { it.installed.isInstalled }
         val availableCount = visible.count { !it.installed.isInstalled }
+        val tvCount = visible.count { BatchInstallQueue.isTvOnlyApp(it.app) }
 
         val tabs = listOf(
-            FilterTab.ALL to "${getString(R.string.filter_all)} (${NumeralFormatter.formatInt(this, visible.size)})",
-            FilterTab.UPDATES to "${getString(R.string.filter_updates)} (${NumeralFormatter.formatInt(this, updatesCount)})",
-            FilterTab.INSTALLED to "${getString(R.string.filter_installed)} (${NumeralFormatter.formatInt(this, installedCount)})",
-            FilterTab.AVAILABLE to "${getString(R.string.filter_available)} (${NumeralFormatter.formatInt(this, availableCount)})",
+            StoreFilter.ALL to "${getString(R.string.filter_all)} (${NumeralFormatter.formatInt(this, visible.size)})",
+            StoreFilter.UPDATES to "${getString(R.string.filter_updates)} (${NumeralFormatter.formatInt(this, updatesCount)})",
+            StoreFilter.INSTALLED to "${getString(R.string.filter_installed)} (${NumeralFormatter.formatInt(this, installedCount)})",
+            StoreFilter.AVAILABLE to "${getString(R.string.filter_available)} (${NumeralFormatter.formatInt(this, availableCount)})",
+            StoreFilter.TV to "${getString(R.string.filter_tv)} (${NumeralFormatter.formatInt(this, tvCount)})",
         )
         for ((tab, title) in tabs) {
             val chip = SahlUi.chip(this, title, p, selected = activeTab == tab) {
@@ -474,23 +695,14 @@ class MainActivity : SahlActivity() {
     private fun renderList() {
         listContainer.removeAllViews()
         val arabic = SahlUi.isArabic(this)
-        val q = searchQuery.lowercase()
 
         val filtered = visibleEntries().filter { s ->
-            val tabOk = when (activeTab) {
-                FilterTab.ALL -> true
-                FilterTab.UPDATES -> s.hasUpdate
-                FilterTab.INSTALLED -> s.installed.isInstalled
-                FilterTab.AVAILABLE -> !s.installed.isInstalled
-            }
-            val catOk = activeCategory == "all" || s.app.category.equals(activeCategory, ignoreCase = true)
-            val searchOk = q.isEmpty() ||
-                s.app.nameEn.lowercase().contains(q) ||
-                s.app.nameAr.lowercase().contains(q) ||
-                s.app.summaryEn.lowercase().contains(q) ||
-                s.app.summaryAr.lowercase().contains(q) ||
-                s.app.packageName.lowercase().contains(q)
-            tabOk && catOk && searchOk
+            BatchInstallQueue.matchesSearchAndFilter(
+                state = s,
+                filter = activeTab,
+                query = searchQuery,
+                category = activeCategory,
+            )
         }.sortedWith(
             compareByDescending<AppEntryState> { it.hasUpdate }
                 .thenByDescending { it.installed.isInstalled }
@@ -501,8 +713,9 @@ class MainActivity : SahlActivity() {
         if (filtered.isEmpty()) {
             val msg = when {
                 searchQuery.isNotEmpty() -> getString(R.string.empty_search)
-                activeTab == FilterTab.UPDATES -> getString(R.string.empty_updates)
-                activeTab == FilterTab.INSTALLED -> getString(R.string.empty_installed)
+                activeTab == StoreFilter.UPDATES -> getString(R.string.empty_updates)
+                activeTab == StoreFilter.INSTALLED -> getString(R.string.empty_installed)
+                activeTab == StoreFilter.TV -> getString(R.string.empty_tv)
                 else -> getString(R.string.empty_search)
             }
             val emptyBox = LinearLayout(this).apply {
@@ -733,7 +946,7 @@ class MainActivity : SahlActivity() {
                     fillOverride = SahlUi.GOLD,
                     compact = true,
                 ) {
-                    startDownloadAndInstall(state.app, rel)
+                    requestSingleOrPermission(state.app, rel, isUpdate = true)
                 }.apply { setTextColor(0xFF091E18.toInt()) }
             }
             !state.installed.isInstalled && rel != null -> {
@@ -744,7 +957,7 @@ class MainActivity : SahlActivity() {
                     p = p,
                     compact = true,
                 ) {
-                    startDownloadAndInstall(state.app, rel)
+                    requestSingleOrPermission(state.app, rel, isUpdate = false)
                 }
             }
             state.installed.isInstalled && state.installed.canLaunch && state.app.packageName != packageName -> {
@@ -773,18 +986,199 @@ class MainActivity : SahlActivity() {
         val arabic = SahlUi.isArabic(this)
         val app = state.app
         val rel = state.release
+        val accent = SahlUi.parseColor(app.accent, p.green)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(SahlUi.label(this, app.displayName(arabic), p, 19f, bold = true))
+        lateinit var dialog: android.app.Dialog
+
+        // Header: icon + app name + category badge
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        header.addView(buildAppIconView(app, state.installed.isInstalled, accent, arabic))
+        val nameCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12) }
+        }
+        nameCol.addView(SahlUi.label(this, app.displayName(arabic), p, 19f, bold = true))
+        val catLabel = when (app.category.lowercase()) {
+            "islamic" -> getString(R.string.cat_islamic)
+            "communication" -> getString(R.string.cat_communication)
+            "productivity" -> getString(R.string.cat_productivity)
+            "media" -> getString(R.string.cat_media)
+            "system" -> getString(R.string.cat_system)
+            else -> app.category
+        }
+        val badgesRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, 0)
+        }
+        badgesRow.addView(SahlUi.badge(this, catLabel, p.greenSoft, p.green))
+        if (BatchInstallQueue.isTvOnlyApp(app)) {
+            badgesRow.addView(SahlUi.badge(this, getString(R.string.tv_badge), p.surfaceAlt, p.muted, p.ring).apply {
+                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(6) }
+            })
+        }
+        nameCol.addView(badgesRow)
+        header.addView(nameCol)
+        body.addView(header)
+
         body.addView(SahlUi.label(this, app.displaySummary(arabic), p, 13.5f, color = p.muted).apply {
-            setPadding(0, dp(4), 0, dp(12))
+            setPadding(0, 0, 0, dp(12))
         })
 
-        fun detailRow(label: String, value: String, mono: Boolean = false, copyable: Boolean = false) {
-            body.addView(SahlUi.label(this, label, p, 11.5f, bold = true, color = p.muted).apply {
-                setPadding(0, dp(6), 0, dp(2))
+        // Version / Size / Date summary strip
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = SahlUi.shape(p.surfaceAlt, dp(14), dp(1), p.ring)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
+        }
+        fun statCell(title: String, value: String): View = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            addView(SahlUi.label(context, title, p, 10.5f, color = p.muted))
+            addView(SahlUi.label(context, value, p, 12.5f, bold = true, color = p.ink).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             })
-            body.addView(SahlUi.label(this, value, p, if (mono) 11.5f else 13.5f, color = p.ink).apply {
+        }
+        val versionValue = when {
+            state.hasUpdate && rel != null -> NumeralFormatter.format(
+                this,
+                "${VersionComparator.formatTagDisplay(state.installed.versionName ?: "?")} → ${VersionComparator.formatTagDisplay(rel.tagName)}",
+            )
+            state.installed.isInstalled -> NumeralFormatter.format(
+                this,
+                VersionComparator.formatTagDisplay(state.installed.versionName ?: "?"),
+            )
+            rel != null -> NumeralFormatter.format(this, VersionComparator.formatTagDisplay(rel.tagName))
+            else -> getString(R.string.details_not_installed)
+        }
+        strip.addView(statCell(getString(R.string.details_version_label), versionValue))
+        strip.addView(statCell(
+            getString(R.string.details_size_label),
+            rel?.let { SahlUi.formatSize(this, it.apkSizeBytes) }.orEmpty().ifBlank { "—" },
+        ))
+        strip.addView(statCell(
+            getString(R.string.details_published),
+            rel?.let { SahlUi.formatIsoDate(this, it.publishedAt) }.orEmpty().ifBlank { "—" },
+        ))
+        body.addView(strip)
+
+        // Primary CTA Row (Update/Install + Open)
+        val primaryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        if (state.installed.isInstalled && state.installed.canLaunch && app.packageName != packageName) {
+            primaryRow.addView(SahlUi.pillButton(this, getString(R.string.open_app), primary = false, p = p) {
+                dialog.dismiss()
+                ApkDownloaderAndInstaller.launchApp(this, app.packageName)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                    if (rel != null) marginEnd = dp(8)
+                }
+            })
+        }
+        if (rel != null) {
+            val primaryLabel = when {
+                state.hasUpdate -> getString(R.string.update)
+                state.installed.isInstalled -> getString(R.string.reinstall)
+                else -> getString(R.string.install)
+            }
+            primaryRow.addView(SahlUi.pillButton(
+                this,
+                primaryLabel,
+                primary = true,
+                p = p,
+                fillOverride = SahlUi.GOLD,
+            ) {
+                dialog.dismiss()
+                requestSingleOrPermission(app, rel, isUpdate = state.installed.isInstalled)
+            }.apply {
+                setTextColor(SahlUi.EMERALD_DEEP)
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1.3f)
+            })
+        }
+        if (primaryRow.childCount > 0) {
+            body.addView(primaryRow)
+        }
+
+        // Quick Actions Row: Share, App Info, GitHub
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(14) }
+        }
+        fun quickAction(iconRes: Int, label: String, onClick: () -> Unit): View = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = SahlUi.ripple(SahlUi.shape(p.surfaceAlt, dp(12), dp(1), p.ring), p.green, dp(12))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+            addView(ImageView(context).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(p.ink)
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginEnd = dp(5) }
+            })
+            addView(SahlUi.label(context, label, p, 11.5f, bold = true, color = p.ink).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+        val shareUrl = rel?.pageUrl?.ifBlank { null } ?: "https://github.com/${app.repo}/releases"
+        quickRow.addView(quickAction(R.drawable.ic_share, getString(R.string.action_share)) {
+            val text = getString(R.string.share_app_text, app.displayName(arabic), shareUrl)
+            val intent = ApkDownloaderAndInstaller.buildShareAppIntent(app.displayName(arabic), shareUrl, text)
+            runCatching { startActivity(Intent.createChooser(intent, getString(R.string.action_share))) }
+        })
+        if (state.installed.isInstalled) {
+            quickRow.addView(quickAction(R.drawable.ic_info, getString(R.string.action_app_info)) {
+                ApkDownloaderAndInstaller.openAppInfoSettings(this, app.packageName)
+            })
+        }
+        quickRow.addView(quickAction(R.drawable.ic_open, getString(R.string.action_github)) {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(shareUrl))) }
+        }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = 0
+        })
+        body.addView(quickRow)
+
+        // What's New section
+        if (rel != null) {
+            body.addView(SahlUi.label(this, getString(R.string.whats_new), p, 14f, bold = true, color = p.goldInk).apply {
+                setPadding(0, dp(2), 0, dp(6))
+            })
+            val notesText = BatchInstallQueue.cleanReleaseNotes(rel.releaseNotes)
+                .ifBlank { getString(R.string.details_no_notes) }
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = SahlUi.shape(p.surfaceAlt, dp(14), dp(1), p.ring)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
+                addView(SahlUi.label(context, notesText, p, 13f, color = p.ink))
+            })
+        }
+
+        // Verification & Details box
+        val techBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SahlUi.shape(p.surfaceAlt, dp(14), dp(1), p.ring)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        techBox.addView(SahlUi.label(this, getString(R.string.details_tech_title), p, 12f, bold = true, color = p.muted).apply {
+            setPadding(0, 0, 0, dp(4))
+        })
+        fun techRow(label: String, value: String, mono: Boolean = false, copyable: Boolean = false) {
+            techBox.addView(SahlUi.label(this, label, p, 11f, bold = true, color = p.muted).apply {
+                setPadding(0, dp(5), 0, dp(1))
+            })
+            techBox.addView(SahlUi.label(this, value, p, if (mono) 11f else 12.5f, color = p.ink).apply {
                 if (mono) typeface = Typeface.MONOSPACE
                 if (copyable) {
                     isClickable = true
@@ -797,72 +1191,202 @@ class MainActivity : SahlActivity() {
                 }
             })
         }
-
-        detailRow(getString(R.string.details_package), app.packageName, mono = true, copyable = true)
-        detailRow(getString(R.string.details_repo), app.repo, mono = true)
-
+        techRow(getString(R.string.details_package), app.packageName, mono = true, copyable = true)
+        techRow(getString(R.string.details_repo), app.repo, mono = true)
         if (rel != null) {
-            val sizePart = SahlUi.formatSize(this, rel.apkSizeBytes).let { if (it.isNotEmpty()) " ($it)" else "" }
-            detailRow(getString(R.string.details_asset), "${rel.apkName}$sizePart", mono = true)
-            if (rel.publishedAt.isNotBlank()) {
-                detailRow(getString(R.string.details_published), SahlUi.formatIsoDate(this, rel.publishedAt))
-            }
-            detailRow(
+            techRow(
                 getString(R.string.details_sha256),
                 rel.expectedSha256 ?: getString(R.string.details_sha256_none),
                 mono = rel.expectedSha256 != null,
                 copyable = rel.expectedSha256 != null,
             )
-            detailRow(
+            techRow(
                 getString(R.string.details_signing),
                 CatalogRepository.PINNED_SIGNING_CERT_SHA256,
                 mono = true,
                 copyable = true,
             )
-            detailRow(
-                getString(R.string.details_notes),
-                rel.releaseNotes.ifBlank { getString(R.string.details_no_notes) }.take(1200),
-            )
         }
+        body.addView(techBox)
 
-        val btnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            setPadding(0, dp(16), 0, 0)
-        }
-
-        lateinit var dialog: android.app.Dialog
-
-        if (rel != null) {
-            btnRow.addView(SahlUi.pillButton(this, getString(R.string.view_release), primary = false, p = p, compact = true) {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.pageUrl))) }
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) }
-            })
-
-            val primaryLabel = when {
-                state.hasUpdate -> getString(R.string.update)
-                state.installed.isInstalled -> getString(R.string.reinstall)
-                else -> getString(R.string.install)
-            }
-            btnRow.addView(SahlUi.pillButton(this, primaryLabel, primary = true, p = p, compact = true) {
-                dialog.dismiss()
-                startDownloadAndInstall(app, rel)
-            })
-        } else {
-            btnRow.addView(SahlUi.pillButton(this, getString(R.string.close), primary = false, p = p, compact = true) {
-                dialog.dismiss()
-            })
-        }
-
-        body.addView(btnRow)
-        dialog = SahlUi.styledDialog(this, p, body)
+        dialog = SahlUi.bottomSheetDialog(this, p, body)
         dialog.show()
     }
 
-    private fun startDownloadAndInstall(app: CatalogApp, release: ReleaseInfo) {
+    private fun showInstallAllSheet(eligible: List<AppEntryState>) {
+        val arabic = SahlUi.isArabic(this)
+        val selected = eligible.map { it.app.packageName }.toMutableSet()
+        val checkboxes = mutableListOf<Pair<String, SahlUi.CustomCheckbox>>()
+
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dialog: android.app.Dialog
+        lateinit var startBtn: TextView
+
+        fun updateStartButton() {
+            val count = selected.size
+            startBtn.text = NumeralFormatter.format(this, getString(R.string.install_selected_count, count))
+            startBtn.isEnabled = count > 0
+            startBtn.alpha = if (count > 0) 1f else 0.45f
+        }
+
+        body.addView(SahlUi.label(this, getString(R.string.install_all_title), p, 19f, bold = true))
+        body.addView(SahlUi.label(this, getString(R.string.install_all_sub), p, 13f, color = p.muted).apply {
+            setPadding(0, dp(4), 0, dp(10))
+        })
+
+        // Select All / Clear pills
+        val toggleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        toggleRow.addView(SahlUi.pillButton(this, getString(R.string.select_all), primary = false, p = p, compact = true) {
+            for ((pkg, cb) in checkboxes) {
+                selected.add(pkg)
+                cb.setChecked(true, notify = false)
+            }
+            updateStartButton()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) }
+        })
+        toggleRow.addView(SahlUi.pillButton(this, getString(R.string.select_none), primary = false, p = p, compact = true) {
+            selected.clear()
+            for ((_, cb) in checkboxes) {
+                cb.setChecked(false, notify = false)
+            }
+            updateStartButton()
+        })
+        body.addView(toggleRow)
+
+        val listWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = SahlUi.shape(p.surfaceAlt, dp(16), dp(1), p.ring)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        eligible.forEachIndexed { idx, state ->
+            val pkg = state.app.packageName
+            val cb = SahlUi.CustomCheckbox(this, p, initial = true) { checked ->
+                if (checked) selected.add(pkg) else selected.remove(pkg)
+                updateStartButton()
+            }
+            checkboxes.add(pkg to cb)
+
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = SahlUi.ripple(null, p.green, dp(12))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { cb.setChecked(!cb.checked, notify = true) }
+            }
+            row.addView(cb)
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(12); marginEnd = dp(8) }
+            }
+            col.addView(SahlUi.label(this, state.app.displayName(arabic), p, 14.5f, bold = true))
+            val meta = listOfNotNull(
+                state.release?.let { VersionComparator.formatTagDisplay(it.tagName) },
+                state.release?.let { SahlUi.formatSize(this, it.apkSizeBytes) }?.ifBlank { null },
+            ).joinToString(" · ")
+            if (meta.isNotEmpty()) {
+                col.addView(SahlUi.label(this, NumeralFormatter.format(this, meta), p, 11.5f, color = p.muted))
+            }
+            row.addView(col)
+            listWrap.addView(row)
+            if (idx < eligible.lastIndex) {
+                listWrap.addView(View(this).apply {
+                    setBackgroundColor(p.ring)
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply {
+                        marginStart = dp(12)
+                        marginEnd = dp(12)
+                    }
+                })
+            }
+        }
+        body.addView(listWrap)
+
+        startBtn = SahlUi.pillButton(
+            this,
+            "",
+            primary = true,
+            p = p,
+            fillOverride = SahlUi.GOLD,
+        ) {
+            val chosen = eligible.filter { it.app.packageName in selected }
+            if (chosen.isNotEmpty()) {
+                dialog.dismiss()
+                requestBatchOrPermission(BatchMode.INSTALL, chosen)
+            }
+        }.apply {
+            setTextColor(SahlUi.EMERALD_DEEP)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) }
+        }
+        updateStartButton()
+        body.addView(startBtn)
+
+        dialog = SahlUi.bottomSheetDialog(this, p, body)
+        dialog.show()
+    }
+
+    private fun showInstallPermissionSheet(pending: PendingInstallAction) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dialog: android.app.Dialog
+
+        body.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_verified)
+            imageTintList = ColorStateList.valueOf(SahlUi.GOLD)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(10) }
+        })
+        body.addView(SahlUi.label(this, getString(R.string.perm_install_title), p, 19f, bold = true))
+        body.addView(SahlUi.label(this, getString(R.string.perm_install_body), p, 13.5f, color = p.muted).apply {
+            setPadding(0, dp(6), 0, dp(18))
+        })
+
+        body.addView(SahlUi.pillButton(
+            this,
+            getString(R.string.perm_install_grant),
+            primary = true,
+            p = p,
+            fillOverride = SahlUi.GOLD,
+        ) {
+            dialog.dismiss()
+            pendingInstallRequest = pending
+            ApkDownloaderAndInstaller.openInstallPermissionSettings(this)
+        }.apply {
+            setTextColor(SahlUi.EMERALD_DEEP)
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        })
+        body.addView(SahlUi.pillButton(this, getString(R.string.perm_install_later), primary = false, p = p) {
+            dialog.dismiss()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        })
+
+        dialog = SahlUi.bottomSheetDialog(this, p, body)
+        dialog.show()
+    }
+
+    private fun requestSingleOrPermission(app: CatalogApp, release: ReleaseInfo, isUpdate: Boolean) {
+        if (!ApkDownloaderAndInstaller.canRequestInstalls(this)) {
+            showInstallPermissionSheet(PendingInstallAction.Single(app, release, isUpdate))
+            return
+        }
+        startDownloadAndInstall(app, release, isUpdate)
+    }
+
+    private fun requestBatchOrPermission(mode: BatchMode, items: List<AppEntryState>) {
+        if (items.isEmpty()) return
+        if (!ApkDownloaderAndInstaller.canRequestInstalls(this)) {
+            showInstallPermissionSheet(PendingInstallAction.Batch(mode, items))
+            return
+        }
+        startBatchQueue(mode, items)
+    }
+
+    private fun startDownloadAndInstall(app: CatalogApp, release: ReleaseInfo, isUpdate: Boolean) {
         val current = entries[app.packageName] ?: return
-        if (current.downloadProgress != null) return
+        if (current.downloadProgress != null || batchRunning.get()) return
 
         val strictSha = SahlUi.strictShaRequired(this)
         entries[app.packageName] = current.copy(downloadProgress = 0)
@@ -883,40 +1407,157 @@ class MainActivity : SahlActivity() {
                 },
             )
 
-            runOnUiThread {
-                val cur = entries[app.packageName]
-                if (cur != null) {
-                    entries[app.packageName] = cur.copy(downloadProgress = null)
-                }
-                renderList()
-
-                if (result.success) {
-                    val msg = if (result.shaVerified) {
-                        getString(R.string.verified_sha_and_sig)
-                    } else {
-                        getString(R.string.verified_sig_only)
-                    }
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-
-                    if (!ApkDownloaderAndInstaller.canRequestInstalls(this)) {
-                        pendingInstallApp = app
-                        Toast.makeText(this, getString(R.string.err_permission_needed), Toast.LENGTH_LONG).show()
-                        ApkDownloaderAndInstaller.openInstallPermissionSettings(this)
-                    } else {
-                        ApkDownloaderAndInstaller.launchInstaller(this, app)
-                    }
-                } else {
-                    val errText = when (val e = result.error) {
-                        is ApkDownloaderAndInstaller.VerifyError.ShaMismatch -> getString(R.string.err_sha_mismatch)
-                        is ApkDownloaderAndInstaller.VerifyError.ShaRequired -> getString(R.string.err_sha_required)
-                        is ApkDownloaderAndInstaller.VerifyError.SignatureMismatch -> getString(R.string.err_sig_mismatch)
-                        is ApkDownloaderAndInstaller.VerifyError.PackageMismatch -> getString(R.string.err_pkg_mismatch)
-                        is ApkDownloaderAndInstaller.VerifyError.DownloadFailed -> getString(R.string.err_download_failed, e.reason)
-                        null -> getString(R.string.err_download_failed, "Unknown error")
-                    }
+            if (!result.success || result.apkFile == null) {
+                ApkDownloaderAndInstaller.cleanupApkForApp(this, app.id)
+                runOnUiThread {
+                    entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
+                    renderList()
+                    val errText = verifyErrorText(result.error)
                     Toast.makeText(this, errText, Toast.LENGTH_LONG).show()
+                }
+                return@execute
+            }
+
+            runOnUiThread {
+                entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
+                renderList()
+                val msg = if (result.shaVerified) {
+                    getString(R.string.verified_sha_and_sig)
+                } else {
+                    getString(R.string.verified_sig_only)
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+
+            val installRes = ApkDownloaderAndInstaller.installViaPackageInstallerBlocking(
+                activity = this,
+                app = app,
+                apkFile = result.apkFile,
+                isUpdate = isUpdate,
+            )
+            // Always ensure temporary APK is gone after session resolves
+            ApkDownloaderAndInstaller.cleanupApkFile(result.apkFile)
+
+            runOnUiThread {
+                refreshInstalledOnly()
+                if (installRes is ApkDownloaderAndInstaller.SessionInstallResult.Failed && !installRes.message.isNullOrBlank()) {
+                    Toast.makeText(this, installRes.message, Toast.LENGTH_LONG).show()
                 }
             }
         }
+    }
+
+    private fun startBatchQueue(mode: BatchMode, items: List<AppEntryState>) {
+        if (!batchRunning.compareAndSet(false, true)) return
+        batchCancelled.set(false)
+        lastBatchSummary = null
+        val strictSha = SahlUi.strictShaRequired(this)
+
+        downloadExecutor.execute {
+            val summary = BatchInstallQueue.runSequential(
+                mode = mode,
+                items = items,
+                isCancelled = { batchCancelled.get() },
+                processOne = { idx, total, state ->
+                    val app = state.app
+                    val rel = state.release ?: return@runSequential BatchItemOutcome(
+                        packageName = app.packageName,
+                        succeeded = false,
+                        skippedOrCancelled = true,
+                    )
+
+                    runOnUiThread {
+                        activeBatchProgress = BatchProgress(mode, idx, total, app, 0)
+                        entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = 0) }
+                        renderBatchArea()
+                        renderList()
+                    }
+
+                    val dl = ApkDownloaderAndInstaller.downloadAndVerify(
+                        context = this,
+                        app = app,
+                        release = rel,
+                        strictShaRequired = strictSha,
+                        onProgress = { pct ->
+                            runOnUiThread {
+                                activeBatchProgress = BatchProgress(mode, idx, total, app, pct)
+                                entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = pct) }
+                                renderBatchArea()
+                            }
+                        },
+                    )
+
+                    if (!dl.success || dl.apkFile == null) {
+                        ApkDownloaderAndInstaller.cleanupApkForApp(this, app.id)
+                        runOnUiThread {
+                            entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
+                            renderList()
+                        }
+                        return@runSequential BatchItemOutcome(
+                            packageName = app.packageName,
+                            succeeded = false,
+                            errorMessage = verifyErrorText(dl.error),
+                        )
+                    }
+
+                    if (batchCancelled.get()) {
+                        ApkDownloaderAndInstaller.cleanupApkFile(dl.apkFile)
+                        runOnUiThread {
+                            entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
+                            renderList()
+                        }
+                        return@runSequential BatchItemOutcome(
+                            packageName = app.packageName,
+                            succeeded = false,
+                            skippedOrCancelled = true,
+                        )
+                    }
+
+                    runOnUiThread {
+                        activeBatchProgress = BatchProgress(mode, idx, total, app, -2)
+                        entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
+                        renderBatchArea()
+                        renderList()
+                    }
+
+                    val installRes = ApkDownloaderAndInstaller.installViaPackageInstallerBlocking(
+                        activity = this,
+                        app = app,
+                        apkFile = dl.apkFile,
+                        isUpdate = mode == BatchMode.UPDATE,
+                    )
+                    ApkDownloaderAndInstaller.cleanupApkFile(dl.apkFile)
+
+                    runOnUiThread {
+                        refreshInstalledOnly()
+                    }
+
+                    when (installRes) {
+                        is ApkDownloaderAndInstaller.SessionInstallResult.Success ->
+                            BatchItemOutcome(app.packageName, succeeded = true)
+                        is ApkDownloaderAndInstaller.SessionInstallResult.Cancelled ->
+                            BatchItemOutcome(app.packageName, succeeded = false, skippedOrCancelled = true, errorMessage = installRes.message)
+                        is ApkDownloaderAndInstaller.SessionInstallResult.Failed ->
+                            BatchItemOutcome(app.packageName, succeeded = false, errorMessage = installRes.message)
+                    }
+                },
+            )
+
+            batchRunning.set(false)
+            runOnUiThread {
+                activeBatchProgress = null
+                lastBatchSummary = summary
+                refreshInstalledOnly()
+            }
+        }
+    }
+
+    private fun verifyErrorText(error: ApkDownloaderAndInstaller.VerifyError?): String = when (error) {
+        is ApkDownloaderAndInstaller.VerifyError.ShaMismatch -> getString(R.string.err_sha_mismatch)
+        is ApkDownloaderAndInstaller.VerifyError.ShaRequired -> getString(R.string.err_sha_required)
+        is ApkDownloaderAndInstaller.VerifyError.SignatureMismatch -> getString(R.string.err_sig_mismatch)
+        is ApkDownloaderAndInstaller.VerifyError.PackageMismatch -> getString(R.string.err_pkg_mismatch)
+        is ApkDownloaderAndInstaller.VerifyError.DownloadFailed -> getString(R.string.err_download_failed, error.reason)
+        null -> getString(R.string.err_download_failed, "Unknown error")
     }
 }
