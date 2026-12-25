@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">سهل هب</string>
+    <string name="subtitle">متجر وتحديثات تطبيقات سهل الموثّقة</string>
+
+    <!-- Actions & navigation -->
+    <string name="refresh">تحديث</string>
+    <string name="settings">الإعدادات</string>
+    <string name="back">رجوع</string>
+    <string name="close">إغلاق</string>
+    <string name="cancel">إلغاء</string>
+    <string name="save">حفظ</string>
+    <string name="search_hint">ابحث في تطبيقات سهل…</string>
+    <string name="open_app">فتح</string>
+    <string name="install">تثبيت</string>
+    <string name="update">تحديث</string>
+    <string name="reinstall">إعادة التثبيت</string>
+    <string name="view_release">صفحة الإصدار</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="check_now">فحص الآن</string>
+    <string name="grant_install_permission">السماح بتثبيت التطبيقات</string>
+    <string name="copy">نسخ</string>
+    <string name="copied">تم النسخ</string>
+
+    <!-- Tabs / filters -->
+    <string name="filter_all">الكل</string>
+    <string name="filter_updates">التحديثات</string>
+    <string name="filter_installed">المثبّتة</string>
+    <string name="filter_available">استكشاف</string>
+
+    <!-- Categories -->
+    <string name="cat_all">كل الفئات</string>
+    <string name="cat_communication">التواصل</string>
+    <string name="cat_islamic">إسلامية</string>
+    <string name="cat_productivity">الإنتاجية</string>
+    <string name="cat_media">الوسائط والملفات</string>
+    <string name="cat_system">النظام والأدوات</string>
+
+    <!-- Summary banner -->
+    <string name="summary_checking">جارٍ فحص إصدارات GitHub…</string>
+    <string name="summary_updates_ready">يتوفر %1$d تحديث</string>
+    <string name="summary_all_up_to_date">جميع التطبيقات المثبّتة (%1$d) محدّثة</string>
+    <string name="summary_installed_count">%1$d مثبّت · %2$d في الدليل</string>
+    <string name="last_checked">آخر فحص: %1$s</string>
+    <string name="never">أبدًا</string>
+    <string name="catalog_source_remote">تمت مزامنة الدليل من GitHub</string>
+    <string name="catalog_source_bundled">يستخدم الدليل المدمج</string>
+
+    <!-- App status badges -->
+    <string name="status_update_available">يتوفر تحديث</string>
+    <string name="status_up_to_date">محدّث</string>
+    <string name="status_not_installed">غير مثبّت</string>
+    <string name="status_checking">جارٍ الفحص…</string>
+    <string name="status_no_release">لا يوجد إصدار بعد</string>
+    <string name="status_error">تعذّر الفحص</string>
+    <string name="tv_badge">تلفاز أندرويد</string>
+
+    <!-- Version labels -->
+    <string name="version_installed">المثبّت: %1$s</string>
+    <string name="version_latest">الأحدث: %1$s</string>
+    <string name="version_pair">%1$s ← %2$s</string>
+    <string name="apk_size">%1$s</string>
+
+    <!-- Download & verification -->
+    <string name="downloading">جارٍ التنزيل %1$d%%…</string>
+    <string name="verifying">جارٍ التحقق من SHA-256 والتوقيع…</string>
+    <string name="verified_sha_and_sig">تم التحقق من SHA-256 وتوقيع Sahl Apps</string>
+    <string name="verified_sig_only">تم التحقق من توقيع Sahl Apps</string>
+    <string name="sha_present_badge">يتوفر ملف تحقق SHA-256</string>
+    <string name="sha_missing_badge">التحقق بالتوقيع فقط (بدون SHA256SUMS)</string>
+    <string name="install_prompt_ready">تم التحقق! جارٍ فتح مثبّت أندرويد…</string>
+    <string name="err_permission_needed">اسمح لسهل هب بتثبيت التطبيقات من مصادر غير معروفة ثم اضغط تثبيت مجددًا.</string>
+    <string name="err_sha_mismatch">فشل التحقق الأمني: عدم تطابق بصمة SHA-256.</string>
+    <string name="err_sha_required">تم الحظر: الإصدار لا يحتوي على ملف SHA256SUMS ووضع التحقق الصارم مفعّل.</string>
+    <string name="err_sig_mismatch">فشل التحقق الأمني: الحزمة غير موقّعة بمفتاح CN=Sahl Apps.</string>
+    <string name="err_pkg_mismatch">فشل التحقق الأمني: معرّف الحزمة لا يطابق الدليل.</string>
+    <string name="err_download_failed">فشل التنزيل: %1$s</string>
+    <string name="err_no_apk">لم يتم العثور على ملف APK متوافق في أحدث إصدار.</string>
+
+    <!-- Details sheet -->
+    <string name="details_package">معرّف الحزمة</string>
+    <string name="details_repo">مستودع GitHub</string>
+    <string name="details_asset">ملف APK المختار</string>
+    <string name="details_sha256">بصمة SHA-256 المتوقعة</string>
+    <string name="details_sha256_none">غير منشورة في هذا الإصدار</string>
+    <string name="details_signing">بصمة مفتاح التوقيع</string>
+    <string name="details_notes">ملاحظات الإصدار</string>
+    <string name="details_no_notes">لا توجد ملاحظات لهذا الإصدار.</string>
+    <string name="details_published">تاريخ النشر</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">المظهر واللغة</string>
+    <string name="settings_language">اللغة</string>
+    <string name="lang_system">لغة النظام</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ar">العربية</string>
+    <string name="settings_theme">السمة</string>
+    <string name="theme_system">سمة النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+
+    <string name="settings_updates">فحص التحديثات في الخلفية</string>
+    <string name="settings_bg_enabled">إشعار عند توفر تحديثات لتطبيقات سهل</string>
+    <string name="settings_bg_sub">يستخدم WorkManager عند توفر الاتصال</string>
+    <string name="settings_bg_interval">معدل الفحص</string>
+    <string name="interval_6h">كل 6 ساعات</string>
+    <string name="interval_12h">كل 12 ساعة</string>
+    <string name="interval_24h">يوميًا (24 ساعة)</string>
+    <string name="settings_wifi_only">الفحص عبر Wi-Fi فقط</string>
+
+    <string name="settings_security">التحقق الأمني والدليل</string>
+    <string name="settings_strict_sha">اشتراط ملف SHA256SUMS.txt قبل التثبيت</string>
+    <string name="settings_strict_sha_sub">يحظر التثبيت إذا خلا الإصدار من ملف التحقق (توقيع Sahl Apps مطلوب دائمًا)</string>
+    <string name="settings_remote_catalog">مزامنة catalog.json من GitHub</string>
+    <string name="settings_remote_catalog_sub">اكتشاف تطبيقات سهل الجديدة تلقائيًا</string>
+    <string name="settings_github_token">رمز GitHub (اختياري)</string>
+    <string name="settings_github_token_sub">يرفع حد الطلبات من 60 إلى 5000 في الساعة (يُحفظ محليًا)</string>
+    <string name="settings_token_hint">ghp_… (اتركه فارغًا للاستخدام العام)</string>
+    <string name="settings_clear_cache">مسح ملفات APK المؤقتة والذاكرة</string>
+    <string name="cache_cleared">تم مسح الذاكرة المؤقتة</string>
+    <string name="settings_about">حول سهل هب</string>
+    <string name="settings_about_sub">الإصدار %1$s · مفتاح التوقيع المعتمد CN=Sahl Apps</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">تحديثات تطبيقات سهل</string>
+    <string name="notif_channel_desc">تنبيهات عند صدور تحديثات موثّقة لتطبيقات سهل المثبّتة</string>
+    <string name="notif_title_single">يتوفر تحديث لتطبيق %1$s</string>
+    <string name="notif_body_single">الإصدار %1$s جاهز للتنزيل والتحقق عبر سهل هب.</string>
+    <string name="notif_title_multi">يتوفر %1$d تحديث لتطبيقات سهل</string>
+    <string name="notif_body_multi">%1$s</string>
+
+    <!-- Empty states & crash -->
+    <string name="empty_updates">جميع التطبيقات المثبّتة محدّثة!</string>
+    <string name="empty_installed">لا توجد تطبيقات سهل مثبّتة بعد. انتقل إلى استكشاف لتثبيتها.</string>
+    <string name="empty_search">لا توجد تطبيقات مطابقة.</string>
+    <string name="crash_title">توقف سهل هب بشكل غير متوقع</string>
+    <string name="crash_copy">نسخ السجل</string>
+    <string name="crash_restart">إعادة التشغيل</string>
+</resources>

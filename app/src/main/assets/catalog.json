@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "signingCertSha256": "29749f664c0b22349814f710f6d856fb3d857b15b9e8a217cbfa4b74e66c79be",
+  "apps": [
+    {
+      "id": "sahl_hub",
+      "packageName": "com.sahl.hub",
+      "repo": "AliSherif1309/SahlHub",
+      "nameEn": "Sahl Hub",
+      "nameAr": "سهل هب",
+      "summaryEn": "Official updater and catalog for verified Sahl apps.",
+      "summaryAr": "المتجر الرسمي وتحديثات تطبيقات سهل الموثّقة.",
+      "category": "system",
+      "accent": "#0B5D4B"
+    },
+    {
+      "id": "sahl_adhan",
+      "packageName": "com.sahl.adhan",
+      "repo": "AliSherif1309/SahlAdhan",
+      "nameEn": "Sahl Adhan",
+      "nameAr": "سهل للأذان",
+      "summaryEn": "Prayer times, Adhan alerts, Athkar, and Ruqyah offline.",
+      "summaryAr": "مواقيت الصلاة والأذان والأذكار والرقية دون إنترنت.",
+      "category": "islamic",
+      "accent": "#0B5D4B"
+    },
+    {
+      "id": "sahl_qibla",
+      "packageName": "com.sahl.qibla",
+      "repo": "AliSherif1309/SahlQibla",
+      "nameEn": "Sahl Qibla",
+      "nameAr": "سهل للقبلة",
+      "summaryEn": "Accurate Qibla compass and Kaaba direction finder.",
+      "summaryAr": "بوصلة دقيقة لتحديد اتجاه القبلة.",
+      "category": "islamic",
+      "accent": "#166957"
+    },
+    {
+      "id": "sahl_phone",
+      "packageName": "com.sahl.phone",
+      "repo": "AliSherif1309/SahlPhone",
+      "nameEn": "Sahl Phone",
+      "nameAr": "سهل للهاتف",
+      "summaryEn": "Clean, fast dialer and call history manager.",
+      "summaryAr": "تطبيق اتصال سريع وبسيط وسجل مكالمات منظّم.",
+      "category": "communication",
+      "accent": "#1B7A5E"
+    },
+    {
+      "id": "sahl_contacts",
+      "packageName": "com.sahl.contacts",
+      "repo": "AliSherif1309/SahlContacts",
+      "nameEn": "Sahl Contacts",
+      "nameAr": "سهل لجهات الاتصال",
+      "summaryEn": "Private, lightweight address book and contact manager.",
+      "summaryAr": "دليل جهات اتصال خفيف وخاص وسهل الإدارة.",
+      "category": "communication",
+      "accent": "#2E6F9E"
+    },
+    {
+      "id": "sahl_messages",
+      "packageName": "com.sahl.messages",
+      "repo": "AliSherif1309/SahlMessages",
+      "nameEn": "Sahl Messages",
+      "nameAr": "سهل للرسائل",
+      "summaryEn": "Fast, distraction-free SMS and MMS messaging.",
+      "summaryAr": "تطبيق رسائل قصيرة سريع وواضح دون تعقيد.",
+      "category": "communication",
+      "accent": "#267365"
+    },
+    {
+      "id": "sahl_tasks",
+      "packageName": "com.sahl.tasks",
+      "repo": "AliSherif1309/SahlTasks",
+      "nameEn": "Sahl Tasks",
+      "nameAr": "سهل للمهام",
+      "summaryEn": "Tasks, habits, focus timer, and worship routines.",
+      "summaryAr": "إدارة المهام والعادات ومؤقت التركيز والورد اليومي.",
+      "category": "productivity",
+      "accent": "#0E6B53"
+    },
+    {
+      "id": "sahl_notes",
+      "packageName": "com.sahl.notes",
+      "repo": "AliSherif1309/SahlNotes",
+      "nameEn": "Sahl Notes",
+      "nameAr": "سهل للملاحظات",
+      "summaryEn": "Fast offline notes, checklists, and Arabic typography.",
+      "summaryAr": "تدوين سريع للملاحظات والقوائم بخط عربي أنيق.",
+      "category": "productivity",
+      "accent": "#9A6B1E"
+    },
+    {
+      "id": "sahl_bookmarks",
+      "packageName": "com.sahl.bookmarks",
+      "repo": "AliSherif1309/SahlBookmarks",
+      "nameEn": "Sahl Bookmarks",
+      "nameAr": "سهل للروابط",
+      "summaryEn": "Save, tag, and organize links cleanly offline.",
+      "summaryAr": "حفظ الروابط وتنظيمها وتصنيفها بسهولة.",
+      "category": "productivity",
+      "accent": "#2A6B84"
+    },
+    {
+      "id": "sahl_pdf",
+      "packageName": "com.aly.sahlpdf",
+      "repo": "AliSherif1309/SahlPDF",
+      "nameEn": "Sahl PDF",
+      "nameAr": "سهل PDF",
+      "summaryEn": "Fast PDF reader and document tools.",
+      "summaryAr": "قارئ ملفات PDF سريع مع أدوات للمستندات.",
+      "category": "productivity",
+      "accent": "#A33E3E"
+    },
+    {
+      "id": "sahl_voice",
+      "packageName": "com.sahl.voice",
+      "repo": "AliSherif1309/SahlVoice",
+      "nameEn": "Sahl Voice",
+      "nameAr": "سهل فويس",
+      "summaryEn": "Clear voice recorder and audio notes.",
+      "summaryAr": "مسجّل صوتي واضح وملاحظات صوتية مرتّبة.",
+      "category": "media",
+      "accent": "#8F4A24"
+    },
+    {
+      "id": "sahl_camera",
+      "packageName": "com.sahl.camera",
+      "repo": "AliSherif1309/SahlCamera",
+      "nameEn": "Sahl Camera",
+      "nameAr": "سهل للكاميرا",
+      "summaryEn": "Simple, reliable photo and video camera.",
+      "summaryAr": "كاميرا بسيطة وسريعة للتصوير والفيديو.",
+      "category": "media",
+      "accent": "#3C5A6E"
+    },
+    {
+      "id": "sahl_gallery",
+      "packageName": "com.sahl.gallery",
+      "repo": "AliSherif1309/SahlGallery",
+      "nameEn": "Sahl Gallery",
+      "nameAr": "سهل للمعرض",
+      "summaryEn": "Offline photo & video gallery without clutter.",
+      "summaryAr": "معرض صور وفيديو سريع يعمل دون إنترنت.",
+      "category": "media",
+      "accent": "#486B5A"
+    },
+    {
+      "id": "sahl_files",
+      "packageName": "com.sahl.files",
+      "repo": "AliSherif1309/SahlFiles",
+      "nameEn": "Sahl Files",
+      "nameAr": "سهل للملفات",
+      "summaryEn": "Clean local file manager and storage browser.",
+      "summaryAr": "مدير ملفات محلي واضح وسريع التصفح.",
+      "category": "media",
+      "accent": "#3E698A"
+    },
+    {
+      "id": "sahl_maps",
+      "packageName": "com.sahl.maps",
+      "repo": "AliSherif1309/SahlMaps",
+      "nameEn": "Sahl Maps",
+      "nameAr": "خرائط سهل",
+      "summaryEn": "Privacy-respecting maps and navigation.",
+      "summaryAr": "خرائط وملاحة تحترم الخصوصية.",
+      "category": "system",
+      "accent": "#287255"
+    },
+    {
+      "id": "sahl_tools",
+      "packageName": "com.sahl.tools",
+      "repo": "AliSherif1309/SahlTools",
+      "nameEn": "Sahl Tools",
+      "nameAr": "سهل للأدوات",
+      "summaryEn": "Everyday offline utilities in one lightweight app.",
+      "summaryAr": "أدوات يومية مفيدة في تطبيق واحد خفيف.",
+      "category": "system",
+      "accent": "#5A5F78"
+    },
+    {
+      "id": "sahl_sync",
+      "packageName": "com.aly.sahlsync",
+      "repo": "AliSherif1309/SahlSync",
+      "nameEn": "Sahl Sync",
+      "nameAr": "سهل للمزامنة",
+      "summaryEn": "Local & PC file synchronization companion.",
+      "summaryAr": "مزامنة الملفات بين الهاتف والحاسوب.",
+      "category": "system",
+      "accent": "#2B6C7A",
+      "apkMatch": "SahlSync-"
+    },
+    {
+      "id": "sahl_home",
+      "packageName": "com.sahl.home",
+      "repo": "AliSherif1309/SahlHome",
+      "nameEn": "Sahl Theme",
+      "nameAr": "مظهر سهل وخلفياته",
+      "summaryEn": "Sahl launcher theme, icons, and curated wallpapers.",
+      "summaryAr": "مظهر سهل والأيقونات والخلفيات المختارة.",
+      "category": "system",
+      "accent": "#0B5D4B"
+    },
+    {
+      "id": "sahl_kids",
+      "packageName": "com.sahl.kids",
+      "repo": "AliSherif1309/SahlKids",
+      "nameEn": "Sahl Kids",
+      "nameAr": "سهل للصغار",
+      "summaryEn": "Safe, calm kid-friendly space and apps.",
+      "summaryAr": "مساحة آمنة وهادئة مخصّصة للصغار.",
+      "category": "system",
+      "accent": "#B5621A"
+    },
+    {
+      "id": "sahl_tv",
+      "packageName": "com.sahl.tv",
+      "repo": "AliSherif1309/SahlTV-Launcher",
+      "nameEn": "Sahl TV",
+      "nameAr": "تلفاز سهل",
+      "summaryEn": "Minimalist launcher built for Android TV.",
+      "summaryAr": "واجهة بسيطة ومرتّبة لأجهزة تلفاز أندرويد.",
+      "category": "system",
+      "accent": "#345966",
+      "apkMatch": "SahlTV.apk",
+      "isTv": true
+    }
+  ]
+}

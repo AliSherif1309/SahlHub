@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Explicit package visibility for all Sahl Suite apps (no QUERY_ALL_PACKAGES needed). -->
+    <queries>
+        <package android:name="com.sahl.hub" />
+        <package android:name="com.sahl.adhan" />
+        <package android:name="com.sahl.bookmarks" />
+        <package android:name="com.sahl.camera" />
+        <package android:name="com.sahl.contacts" />
+        <package android:name="com.sahl.files" />
+        <package android:name="com.sahl.gallery" />
+        <package android:name="com.sahl.home" />
+        <package android:name="com.sahl.kids" />
+        <package android:name="com.sahl.maps" />
+        <package android:name="com.sahl.messages" />
+        <package android:name="com.sahl.notes" />
+        <package android:name="com.aly.sahlpdf" />
+        <package android:name="com.sahl.phone" />
+        <package android:name="com.sahl.qibla" />
+        <package android:name="com.aly.sahlsync" />
+        <package android:name="com.sahl.tv" />
+        <package android:name="com.sahl.tasks" />
+        <package android:name="com.sahl.tools" />
+        <package android:name="com.sahl.voice" />
+        <!-- Also discover future Sahl apps added via remote catalog.json if they have a launcher icon -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".SahlHubApp"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SahlHub"
+        android:usesCleartextTraffic="false">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+
+        <activity
+            android:name=".SahlCrashActivity"
+            android:exported="false"
+            android:process=":crash" />
+
+        <provider
+            android:name=".ApkInstallProvider"
+            android:authorities="${applicationId}.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

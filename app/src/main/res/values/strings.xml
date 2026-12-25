@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sahl Hub</string>
+    <string name="subtitle">Verified Sahl Apps &amp; Updates</string>
+
+    <!-- Actions & navigation -->
+    <string name="refresh">Refresh</string>
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="search_hint">Search Sahl apps…</string>
+    <string name="open_app">Open</string>
+    <string name="install">Install</string>
+    <string name="update">Update</string>
+    <string name="reinstall">Reinstall</string>
+    <string name="view_release">GitHub Release</string>
+    <string name="retry">Retry</string>
+    <string name="check_now">Check now</string>
+    <string name="grant_install_permission">Allow app installs</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+
+    <!-- Tabs / filters -->
+    <string name="filter_all">All</string>
+    <string name="filter_updates">Updates</string>
+    <string name="filter_installed">Installed</string>
+    <string name="filter_available">Discover</string>
+
+    <!-- Categories -->
+    <string name="cat_all">All Categories</string>
+    <string name="cat_communication">Communication</string>
+    <string name="cat_islamic">Islamic</string>
+    <string name="cat_productivity">Productivity</string>
+    <string name="cat_media">Media &amp; Files</string>
+    <string name="cat_system">System &amp; Tools</string>
+
+    <!-- Summary banner -->
+    <string name="summary_checking">Checking GitHub Releases…</string>
+    <string name="summary_updates_ready">%1$d update(s) ready</string>
+    <string name="summary_all_up_to_date">All %1$d installed apps are up to date</string>
+    <string name="summary_installed_count">%1$d installed · %2$d in catalog</string>
+    <string name="last_checked">Last checked: %1$s</string>
+    <string name="never">Never</string>
+    <string name="catalog_source_remote">Catalog synced from GitHub</string>
+    <string name="catalog_source_bundled">Using bundled catalog</string>
+
+    <!-- App status badges -->
+    <string name="status_update_available">Update available</string>
+    <string name="status_up_to_date">Up to date</string>
+    <string name="status_not_installed">Not installed</string>
+    <string name="status_checking">Checking…</string>
+    <string name="status_no_release">No release yet</string>
+    <string name="status_error">Check failed</string>
+    <string name="tv_badge">Android TV</string>
+
+    <!-- Version labels -->
+    <string name="version_installed">Installed: %1$s</string>
+    <string name="version_latest">Latest: %1$s</string>
+    <string name="version_pair">%1$s → %2$s</string>
+    <string name="apk_size">%1$s</string>
+
+    <!-- Download & verification -->
+    <string name="downloading">Downloading %1$d%%…</string>
+    <string name="verifying">Verifying SHA-256 &amp; signature…</string>
+    <string name="verified_sha_and_sig">SHA-256 &amp; CN=Sahl Apps verified</string>
+    <string name="verified_sig_only">CN=Sahl Apps signature verified</string>
+    <string name="sha_present_badge">SHA-256 checksum available</string>
+    <string name="sha_missing_badge">Signature check only (no SHA256SUMS)</string>
+    <string name="install_prompt_ready">Verified! Opening Android installer…</string>
+    <string name="err_permission_needed">Grant \"Install unknown apps\" permission for Sahl Hub, then tap Install again.</string>
+    <string name="err_sha_mismatch">Security check failed: SHA-256 mismatch.</string>
+    <string name="err_sha_required">Blocked: Release has no SHA256SUMS file and Strict SHA-256 mode is enabled.</string>
+    <string name="err_sig_mismatch">Security check failed: APK is not signed by CN=Sahl Apps.</string>
+    <string name="err_pkg_mismatch">Security check failed: Package ID does not match catalog.</string>
+    <string name="err_download_failed">Download failed: %1$s</string>
+    <string name="err_no_apk">No compatible APK found in latest release.</string>
+
+    <!-- Details sheet -->
+    <string name="details_package">Package ID</string>
+    <string name="details_repo">GitHub Repository</string>
+    <string name="details_asset">Selected APK</string>
+    <string name="details_sha256">Expected SHA-256</string>
+    <string name="details_sha256_none">Not published in this release</string>
+    <string name="details_signing">Expected Signing Key</string>
+    <string name="details_notes">Release Notes</string>
+    <string name="details_no_notes">No release notes provided.</string>
+    <string name="details_published">Published</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance &amp; Language</string>
+    <string name="settings_language">Language</string>
+    <string name="lang_system">System default</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ar">العربية</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+
+    <string name="settings_updates">Background Update Checks</string>
+    <string name="settings_bg_enabled">Notify when Sahl updates arrive</string>
+    <string name="settings_bg_sub">Uses WorkManager on network connection</string>
+    <string name="settings_bg_interval">Check interval</string>
+    <string name="interval_6h">Every 6 hours</string>
+    <string name="interval_12h">Every 12 hours</string>
+    <string name="interval_24h">Daily (24 hours)</string>
+    <string name="settings_wifi_only">Check on Wi-Fi only</string>
+
+    <string name="settings_security">Verification &amp; Catalog</string>
+    <string name="settings_strict_sha">Require SHA256SUMS.txt before install</string>
+    <string name="settings_strict_sha_sub">Blocks installs if a release omits checksums (CN=Sahl Apps signature is always required)</string>
+    <string name="settings_remote_catalog">Sync remote catalog.json</string>
+    <string name="settings_remote_catalog_sub">Discover newly launched Sahl apps automatically</string>
+    <string name="settings_github_token">GitHub Token (Optional)</string>
+    <string name="settings_github_token_sub">Raises API limit from 60/hr to 5,000/hr (stored locally)</string>
+    <string name="settings_token_hint">ghp_… (leave blank for anonymous)</string>
+    <string name="settings_clear_cache">Clear downloaded APKs &amp; cache</string>
+    <string name="cache_cleared">Cache cleared</string>
+    <string name="settings_about">About Sahl Hub</string>
+    <string name="settings_about_sub">v%1$s · Trusted CN=Sahl Apps Fingerprint</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_name">Sahl App Updates</string>
+    <string name="notif_channel_desc">Alerts when new verified versions of installed Sahl apps are released</string>
+    <string name="notif_title_single">Update available for %1$s</string>
+    <string name="notif_body_single">Version %1$s is ready to download and verify in Sahl Hub.</string>
+    <string name="notif_title_multi">%1$d Sahl app updates available</string>
+    <string name="notif_body_multi">%1$s</string>
+
+    <!-- Empty states & crash -->
+    <string name="empty_updates">Everything installed is up to date!</string>
+    <string name="empty_installed">No Sahl apps installed yet. Switch to Discover to install them.</string>
+    <string name="empty_search">No matching Sahl apps.</string>
+    <string name="crash_title">Sahl Hub stopped unexpectedly</string>
+    <string name="crash_copy">Copy log</string>
+    <string name="crash_restart">Restart</string>
+</resources>

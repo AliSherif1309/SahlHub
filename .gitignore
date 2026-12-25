@@ -1,0 +1,15 @@
+.gradle/
+.idea/
+local.properties
+build/
+app/build/
+*.iml
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+SHA256SUMS.txt
+app/src/main/assets/adi-registration.properties
+.DS_Store
+Thumbs.db
