@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 240" width="900" height="240" role="img" aria-label="Sahl Hub banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#072A22"/>
+      <stop offset="55%" stop-color="#0B5D4B"/>
+      <stop offset="100%" stop-color="#136E56"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F7D36A"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#B88922"/>
+    </linearGradient>
+    <linearGradient id="sealGold" x1="19" y1="19" x2="89" y2="89" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7D36A"/>
+      <stop offset="50%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#B88922"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="896" height="236" rx="24" fill="url(#bg)" stroke="url(#gold)" stroke-width="2.5"/>
+  <g>
+    <circle cx="775" cy="120" r="96" fill="none" stroke="#D4AF37" stroke-opacity="0.16" stroke-width="1.5"/>
+    <circle cx="775" cy="120" r="72" fill="none" stroke="#D4AF37" stroke-opacity="0.14" stroke-width="1.2"/>
+    <rect x="730" y="75" width="90" height="90" rx="22" fill="#072A22" fill-opacity="0.55"/>
+    <g transform="translate(715, 60) scale(1.111)">
+      <path d="M37,19h34a18,18 0,0 1,18 18v34a18,18 0,0 1,-18 18h-34a18,18 0,0 1,-18 -18v-34a18,18 0,0 1,18 -18z" fill="none" stroke="url(#sealGold)" stroke-width="2.4" stroke-opacity="0.95"/>
+      <path d="M54,16.8a2.2,2.2 0,1 1,0 4.4a2.2,2.2 0,1 1,0 -4.4z" fill="#F7D36A"/>
+      <path d="M36,36h12a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4z" fill="#FFF8E7"/>
+      <path d="M60,36h12a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4z" fill="#FFF8E7"/>
+      <path d="M36,60h12a4,4 0,0 1,4 4v8a4,4 0,0 1,-4 4h-12a4,4 0,0 1,-4 -4v-8a4,4 0,0 1,4 -4z" fill="#FFF8E7"/>
+      <path d="M64,58 L68,58 L68,66 L73,66 L66,75 L59,66 L64,66 Z" fill="#F5C84C"/>
+    </g>
+  </g>
+  <rect x="52" y="42" width="154" height="26" rx="13" fill="#072A22" stroke="#D4AF37" stroke-width="1"/>
+  <text x="129" y="59" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11.5" font-weight="700" fill="#F5C84C">SAHL APPS FAMILY</text>
+  <text x="52" y="116" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="36" font-weight="800" fill="#FFFFFF">Sahl Hub  ·  <tspan fill="#F5C84C">سهل هب</tspan></text>
+  <text x="52" y="158" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#DCE8E3">Official lightweight updater and catalog for verified Sahl Android apps</text>
+  <text x="52" y="180" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="16" fill="#DCE8E3">with SHA-256 verification and CN=Sahl Apps signing-key pinning.</text>
+</svg>
