@@ -8,12 +8,12 @@ import android.widget.RemoteViews
 
 /**
  * Standard Sahl Suite notification card styling matching SahlAdhan / SahlTasks:
- * emerald/gold card (`EMERALD = 0xFF0B5D4B`, `GOLD = 0xFFF5C84C`), `DecoratedCustomViewStyle`,
+ * emerald/gold card (`EMERALD = 0xFF0B5D4B`, `GOLD = 0xFFE2C25B`), `DecoratedCustomViewStyle`,
  * `78x78` pure-white `ic_sahl_notif.xml`, and `notifySafe` fallback.
  */
 internal object SahlNotif {
     const val EMERALD = 0xFF0B5D4B.toInt()
-    const val GOLD = 0xFFF5C84C.toInt()
+    const val GOLD = 0xFFE2C25B.toInt()
 
     data class UpdatePresentation(
         val kicker: String,
