@@ -1,5 +1,6 @@
 package com.sahl.hub
 
+import java.time.Instant
 import java.util.Locale
 
 enum class StoreFilter {
@@ -37,11 +38,12 @@ data class BatchProgress(
     val currentIndex: Int, // 1-based display index
     val total: Int,
     val app: CatalogApp,
-    val percent: Int, // 0..100 downloading, -1 verifying, -2 installing
+    val progress: DownloadProgress,
 )
 
 /**
- * Pure, unit-testable batch queue, filtering, search, and silent-update policy helpers for Sahl Hub v1.3.
+ * Pure, unit-testable batch queue, filtering, search, sorting, starter packs, and silent-update
+ * policy helpers for Sahl Hub v2.0.
  */
 object BatchInstallQueue {
 
@@ -50,6 +52,90 @@ object BatchInstallQueue {
 
     private val ARABIC_DIACRITICS = Regex("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]")
     private val MULTI_SPACE = Regex("\\s+")
+
+    val STARTER_PACKS: List<StarterPack> = listOf(
+        StarterPack(
+            id = "essentials",
+            titleEn = "Daily Essentials",
+            titleAr = "الأساسيات اليومية",
+            descEn = "Adhan, Qibla, Clock, Calendar, Weather & Calc",
+            descAr = "الأذان والقبلة والساعة والتقويم والطقس والحاسبة",
+            accentHex = "#0B5D4B",
+            packageNames = listOf(
+                "com.sahl.adhan",
+                "com.sahl.qibla",
+                "com.sahl.clock",
+                "com.sahl.calendar",
+                "com.sahl.weather",
+                "com.sahl.calc",
+            ),
+        ),
+        StarterPack(
+            id = "productivity",
+            titleEn = "Focus & Productivity",
+            titleAr = "الإنتاجية والتركيز",
+            descEn = "Tasks, Notes, Bookmarks, PDF & Files",
+            descAr = "المهام والملاحظات والروابط وPDF والملفات",
+            accentHex = "#0E6B53",
+            packageNames = listOf(
+                "com.sahl.tasks",
+                "com.sahl.notes",
+                "com.sahl.bookmarks",
+                "com.aly.sahlpdf",
+                "com.sahl.files",
+            ),
+        ),
+        StarterPack(
+            id = "communication",
+            titleEn = "Core Phone Suite",
+            titleAr = "تطبيقات التواصل",
+            descEn = "Phone, Contacts & Messages",
+            descAr = "الهاتف وجهات الاتصال والرسائل",
+            accentHex = "#1B7A5E",
+            packageNames = listOf(
+                "com.sahl.phone",
+                "com.sahl.contacts",
+                "com.sahl.messages",
+            ),
+        ),
+        StarterPack(
+            id = "media",
+            titleEn = "Media & Capture",
+            titleAr = "الوسائط والتسجيل",
+            descEn = "Camera, Gallery, Recorder & Voice",
+            descAr = "الكاميرا والمعرض والمسجّل وفويس",
+            accentHex = "#3C5A6E",
+            packageNames = listOf(
+                "com.sahl.camera",
+                "com.sahl.gallery",
+                "com.sahl.recorder",
+                "com.sahl.voice",
+            ),
+        ),
+    )
+
+    /**
+     * Returns uninstalled apps from [pack] that have a published release and are compatible.
+     */
+    fun eligibleAppsForPack(
+        pack: StarterPack,
+        entries: List<AppEntryState>,
+        isTvDevice: Boolean = false,
+    ): List<AppEntryState> {
+        val byPkg = entries.associateBy { it.app.packageName }
+        return pack.packageNames.mapNotNull { pkg ->
+            val state = byPkg[pkg] ?: return@mapNotNull null
+            if (!state.installed.isInstalled &&
+                state.release != null &&
+                state.isVisibleInList &&
+                (isTvDevice || !isTvOnlyApp(state.app))
+            ) {
+                state
+            } else {
+                null
+            }
+        }
+    }
 
     /**
      * Returns true for TV-only Sahl apps (e.g., Sahl TV Launcher).
@@ -143,7 +229,11 @@ object BatchInstallQueue {
         }
         if (!filterOk) return false
 
-        val catOk = category == "all" || state.app.category.equals(category, ignoreCase = true)
+        val catOk = when (category.lowercase(Locale.ROOT)) {
+            "all" -> true
+            "tv" -> isTvOnlyApp(state.app)
+            else -> state.app.category.equals(category, ignoreCase = true)
+        }
         if (!catOk) return false
 
         val q = normalizeForSearch(query)
@@ -162,10 +252,42 @@ object BatchInstallQueue {
     }
 
     /**
+     * Sorts visible catalog apps by the chosen [SortMode].
+     */
+    fun sortEntries(
+        items: List<AppEntryState>,
+        mode: SortMode,
+        arabic: Boolean = false,
+    ): List<AppEntryState> {
+        return when (mode) {
+            SortMode.SMART -> items.sortedWith(
+                compareByDescending<AppEntryState> { it.hasUpdate }
+                    .thenByDescending { it.installed.isInstalled }
+                    .thenByDescending { it.release != null }
+                    .thenBy { it.app.displayName(arabic).lowercase(Locale.ROOT) }
+            )
+            SortMode.RECENT -> items.sortedWith(
+                compareByDescending<AppEntryState> { parseEpochMs(it.release?.publishedAt) }
+                    .thenBy { it.app.displayName(arabic).lowercase(Locale.ROOT) }
+            )
+            SortMode.NAME -> items.sortedBy { it.app.displayName(arabic).lowercase(Locale.ROOT) }
+            SortMode.SIZE -> items.sortedWith(
+                compareByDescending<AppEntryState> { it.release?.apkSizeBytes ?: -1L }
+                    .thenBy { it.app.displayName(arabic).lowercase(Locale.ROOT) }
+            )
+        }
+    }
+
+    internal fun parseEpochMs(iso: String?): Long {
+        if (iso.isNullOrBlank()) return 0L
+        return runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(0L)
+    }
+
+    /**
      * Formats release notes for display inside the "What's New" bottom sheet:
      * strips noisy trailing checksum lines and trims excessive blank lines.
      */
-    fun cleanReleaseNotes(raw: String, maxChars: Int = 1400): String {
+    fun cleanReleaseNotes(raw: String, maxChars: Int = 2000): String {
         if (raw.isBlank()) return ""
         val lines = raw.lineSequence()
             .filterNot { line ->
@@ -178,6 +300,46 @@ object BatchInstallQueue {
             .replace(Regex("\n{3,}"), "\n\n")
             .trim()
         return if (cleaned.length > maxChars) cleaned.take(maxChars).trimEnd() + "…" else cleaned
+    }
+
+    /**
+     * Produces a crisp 1-2 line plain-text preview for update cards.
+     */
+    fun previewReleaseNotes(raw: String, maxChars: Int = 120): String {
+        val cleaned = cleanReleaseNotes(raw, maxChars = 400)
+        if (cleaned.isBlank()) return ""
+        val lines = cleaned.lineSequence()
+            .map { it.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim() }
+            .map { it.replace(Regex("^[-*•]\\s+"), "• ") }
+            .map { it.replace("**", "").replace("`", "") }
+            .filter { it.isNotBlank() }
+            .take(2)
+            .toList()
+        val joined = lines.joinToString("  ")
+        return if (joined.length > maxChars) joined.take(maxChars).trimEnd() + "…" else joined
+    }
+
+    /**
+     * Builds a shareable plain-text summary of all installed Sahl apps on this device.
+     */
+    fun buildInstalledSuiteExport(
+        items: List<AppEntryState>,
+        arabic: Boolean,
+    ): String {
+        val installed = items
+            .filter { it.installed.isInstalled }
+            .sortedBy { it.app.displayName(arabic).lowercase(Locale.ROOT) }
+        val header = if (arabic) {
+            "تطبيقات سهل المثبّتة (${installed.size}):"
+        } else {
+            "Installed Sahl Suite Apps (${installed.size}):"
+        }
+        val lines = installed.map { s ->
+            val ver = VersionComparator.formatTagDisplay(s.installed.versionName ?: "?")
+            val verifiedMark = if (s.installed.signatureStatus == SignatureStatus.VERIFIED_SAHL) "✓" else "!"
+            "• ${s.app.displayName(arabic)} ($ver) [$verifiedMark] — https://github.com/${s.app.repo}"
+        }
+        return (listOf(header) + lines).joinToString("\n")
     }
 
     /**

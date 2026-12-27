@@ -16,12 +16,19 @@
     <string name="install">تثبيت</string>
     <string name="update">تحديث</string>
     <string name="reinstall">إعادة التثبيت</string>
+    <string name="uninstall">إلغاء التثبيت</string>
     <string name="view_release">صفحة الإصدار</string>
     <string name="retry">إعادة المحاولة</string>
+    <string name="retry_failed">إعادة الفاشلة (%1$d)</string>
     <string name="check_now">فحص الآن</string>
     <string name="grant_install_permission">السماح بتثبيت التطبيقات</string>
     <string name="copy">نسخ</string>
     <string name="copied">تم النسخ</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_store">المتجر</string>
+    <string name="nav_updates">التحديثات</string>
+    <string name="nav_my_apps">تطبيقاتي</string>
 
     <!-- Tabs / filters -->
     <string name="filter_all">الكل</string>
@@ -31,12 +38,27 @@
     <string name="filter_tv">التلفزيون</string>
 
     <!-- Categories -->
-    <string name="cat_all">كل الفئات</string>
+    <string name="cat_all">الكل</string>
     <string name="cat_communication">التواصل</string>
     <string name="cat_islamic">إسلامية</string>
     <string name="cat_productivity">الإنتاجية</string>
     <string name="cat_media">الوسائط والملفات</string>
     <string name="cat_system">النظام والأدوات</string>
+    <string name="cat_tv">تلفاز أندرويد</string>
+
+    <!-- Sort -->
+    <string name="sort_label">ترتيب</string>
+    <string name="sort_smart">ذكي</string>
+    <string name="sort_recent">الأحدث إصدارًا</string>
+    <string name="sort_name">الاسم (أ–ي)</string>
+    <string name="sort_size">الأكبر حجمًا</string>
+
+    <!-- Starter Packs & Discovery -->
+    <string name="packs_header">حزم الإعداد السريع</string>
+    <string name="pack_remaining">متبقي %1$d للتثبيت</string>
+    <string name="pack_all_installed">مثبّتة بالكامل</string>
+    <string name="recently_released_header">أحدث الإصدارات</string>
+    <string name="offline_banner">وضع دون اتصال — يعرض الدليل والإصدارات المحفوظة</string>
 
     <!-- Summary banner -->
     <string name="summary_checking">جارٍ فحص إصدارات GitHub…</string>
@@ -55,10 +77,15 @@
     <string name="status_checking">جارٍ الفحص…</string>
     <string name="status_no_release">لا يوجد إصدار بعد</string>
     <string name="status_error">تعذّر الفحص</string>
+    <string name="status_queued">بالقائمة</string>
+    <string name="added_to_queue">تمت إضافة %1$s إلى قائمة التنزيل</string>
+    <string name="download_cancelled">تم إلغاء التنزيل</string>
     <string name="tv_badge">تلفاز أندرويد</string>
     <string name="badge_discovered">جديد</string>
     <string name="badge_sha_verified">SHA-256</string>
     <string name="badge_key_verified">مفتاح سهل</string>
+    <string name="badge_silent_ready">تحديث سلس</string>
+    <string name="badge_key_mismatch">مفتاح مختلف</string>
 
     <!-- Version labels -->
     <string name="version_installed">المثبّت: %1$s</string>
@@ -81,6 +108,7 @@
     <string name="err_pkg_mismatch">فشل التحقق الأمني: معرّف الحزمة لا يطابق الدليل.</string>
     <string name="err_download_failed">فشل التنزيل: %1$s</string>
     <string name="err_no_apk">لم يتم العثور على ملف APK متوافق في أحدث إصدار.</string>
+    <string name="sig_mismatch_warning">التطبيق المثبّت موقّع بمفتاح مختلف (مثل نسخة تجريبية). أزِله أولًا قبل تثبيت الإصدار الرسمي الموثّق بمفتاح CN=Sahl Apps.</string>
 
     <!-- Batch queue & Install All -->
     <string name="update_all_count">تحديث الكل (%1$d)</string>
@@ -91,19 +119,42 @@
     <string name="install_selected_count">تثبيت المحدد (%1$d)</string>
     <string name="select_all">تحديد الكل</string>
     <string name="select_none">إلغاء التحديد</string>
-    <string name="batch_updating_progress">جارٍ التحديث %1$d من %2$d: %3$s…</string>
-    <string name="batch_installing_progress">جارٍ التثبيت %1$d من %2$d: %3$s…</string>
-    <string name="batch_phase_verifying">جارٍ التحقق من البصمة وتوقيع سهل…</string>
+    <string name="batch_updating_progress">جارٍ التحديث %1$d من %2$d: %3$s</string>
+    <string name="batch_installing_progress">جارٍ التثبيت %1$d من %2$d: %3$s</string>
+    <string name="batch_phase_verifying">جارٍ التحقق من SHA-256 وتوقيع سهل…</string>
     <string name="batch_phase_installing">جارٍ تثبيت الحزمة…</string>
     <string name="batch_summary_updated">تم تحديث %1$d من %2$d تطبيق</string>
     <string name="batch_summary_installed">تم تثبيت %1$d من %2$d تطبيق</string>
-    <string name="batch_summary_with_issues">نجح %1$d · تخطّي أو تعذّر %2$d</string>
+    <string name="batch_summary_with_issues">نجح %1$d · تعذّر أو أُلغي %2$d</string>
     <string name="batch_summary_cancelled">تم إلغاء القائمة · اكتمل %1$d</string>
     <string name="batch_cancelling">جارٍ الإلغاء…</string>
     <string name="dismiss">إخفاء</string>
 
-    <!-- Details bottom sheet & quick actions -->
+    <!-- Suite Audit & Diagnostics -->
+    <string name="audit_title">أمان وصحة حزمة سهل</string>
+    <string name="audit_subtitle">فحص مباشر لشهادات التوقيع وحالة الاتصال</string>
+    <string name="audit_all_verified">جميع التطبيقات المثبّتة (%1$d) موثّقة بمفتاح سهل</string>
+    <string name="audit_some_mismatch">تم توثيق %1$d من %2$d · %3$d بمفتاح مختلف</string>
+    <string name="audit_none_installed">لا توجد تطبيقات سهل مثبّتة بعد</string>
+    <string name="audit_silent_summary">%1$d من %2$d جاهزة للتحديث السلس التلقائي</string>
+    <string name="audit_api_quota">حصّة GitHub API</string>
+    <string name="audit_api_quota_val">متبقي %1$d من %2$d</string>
+    <string name="audit_api_fallback">الوضع البديل السريع نشط (دون استهلاك الحصّة)</string>
+    <string name="audit_api_not_checked">لم يتم الاستعلام في هذه الجلسة بعد</string>
+    <string name="audit_cache_usage">الذاكرة والتخزين المؤقت</string>
+    <string name="audit_export_suite">مشاركة قائمة تطبيقاتي</string>
+    <string name="audit_installed_apps">فحص شهادات التطبيقات المثبّتة</string>
+    <string name="audit_verified_short">موثّق</string>
+    <string name="audit_mismatch_short">مفتاح آخر</string>
+
+    <!-- Details bottom sheet & version history -->
     <string name="whats_new">ما الجديد</string>
+    <string name="version_history">سجل الإصدارات</string>
+    <string name="load_history">عرض الإصدارات السابقة</string>
+    <string name="loading_history">جارٍ تحميل الإصدارات…</string>
+    <string name="history_empty">لا توجد إصدارات إضافية.</string>
+    <string name="install_version">تثبيت %1$s</string>
+    <string name="current_version_badge">المثبّت</string>
     <string name="action_share">مشاركة</string>
     <string name="action_app_info">معلومات التطبيق</string>
     <string name="action_github">GitHub</string>
@@ -157,6 +208,7 @@
     <string name="settings_github_token_sub">يرفع حد الطلبات من 60 إلى 5000 في الساعة (يُحفظ محليًا)</string>
     <string name="settings_token_hint">ghp_… (اتركه فارغًا للاستخدام العام)</string>
     <string name="settings_clear_cache">مسح ملفات APK المؤقتة والذاكرة</string>
+    <string name="settings_clear_cache_sub">الحجم الحالي: %1$s</string>
     <string name="cache_cleared">تم مسح الذاكرة المؤقتة</string>
     <string name="settings_about">حول سهل هب</string>
     <string name="settings_about_sub">الإصدار %1$s · مفتاح التوقيع المعتمد CN=Sahl Apps</string>
@@ -177,7 +229,7 @@
 
     <!-- Empty states & crash -->
     <string name="empty_updates">جميع التطبيقات المثبّتة محدّثة!</string>
-    <string name="empty_installed">لا توجد تطبيقات سهل مثبّتة بعد. انتقل إلى متاح لتثبيتها.</string>
+    <string name="empty_installed">لا توجد تطبيقات سهل مثبّتة بعد. افتح تبويب المتجر لتثبيتها.</string>
     <string name="empty_tv">لا توجد تطبيقات تلفاز متاحة حاليًا.</string>
     <string name="empty_search">لا توجد تطبيقات مطابقة.</string>
     <string name="crash_title">توقف سهل هب بشكل غير متوقع</string>

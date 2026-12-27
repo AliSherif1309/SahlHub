@@ -12,9 +12,12 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.database.Cursor
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.provider.Settings
 import java.io.File
 import java.io.FileInputStream
@@ -31,8 +34,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Queries installed Sahl apps (using both `com.sahl.action.UNION_APP` dynamic discovery and
- * explicit `<queries>` — zero `QUERY_ALL_PACKAGES`), downloads release APKs from GitHub, and
- * verifies:
+ * explicit `<queries>` — zero `QUERY_ALL_PACKAGES`), verifies on-device signing certificates,
+ * downloads release APKs from GitHub with live speed/cancellation support, and verifies:
  * 1. SHA-256 digest against `SHA256SUMS(.txt)` (when published, or strictly required if enabled).
  * 2. Archive package ID matches the catalog entry (or valid Sahl namespace for auto-discovered apps).
  * 3. Archive signing certificate SHA-256 fingerprint matches the pinned `CN=Sahl Apps` key.
@@ -49,6 +52,7 @@ object ApkDownloaderAndInstaller {
         object ShaRequired : VerifyError()
         object SignatureMismatch : VerifyError()
         object PackageMismatch : VerifyError()
+        object Cancelled : VerifyError()
         data class DownloadFailed(val reason: String) : VerifyError()
     }
 
@@ -59,6 +63,8 @@ object ApkDownloaderAndInstaller {
         val shaVerified: Boolean = false,
         val error: VerifyError? = null,
     )
+
+    private class DownloadCancelledException : IOException("Download cancelled")
 
     /**
      * Dynamically detects all installed Sahl Suite apps advertising `com.sahl.action.UNION_APP`
@@ -115,26 +121,42 @@ object ApkDownloaderAndInstaller {
         return getInstalledInfoDirect(context, packageName)
     }
 
+    @Suppress("DEPRECATION")
     private fun getInstalledInfoDirect(context: Context, packageName: String): InstalledInfo {
         val pm = context.packageManager
         return try {
-            val info = if (Build.VERSION.SDK_INT >= 33) {
-                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+            val sigFlags = if (Build.VERSION.SDK_INT >= 28) {
+                PackageManager.GET_SIGNING_CERTIFICATES
             } else {
-                @Suppress("DEPRECATION")
-                pm.getPackageInfo(packageName, 0)
+                PackageManager.GET_SIGNATURES
             }
-            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
-                @Suppress("DEPRECATION")
-                info.versionCode.toLong()
+            val info = if (Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(sigFlags.toLong()))
+            } else {
+                pm.getPackageInfo(packageName, sigFlags)
             }
+            val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
             val launchIntent = pm.getLaunchIntentForPackage(packageName)
+            val signers = if (Build.VERSION.SDK_INT >= 28) {
+                info.signingInfo?.apkContentsSigners
+            } else {
+                info.signatures
+            }
+            val expectedNorm = CatalogRepository.PINNED_SIGNING_CERT_SHA256.lowercase()
+            val sigStatus = when {
+                signers.isNullOrEmpty() -> SignatureStatus.UNKNOWN
+                signers.any { sig -> constantTimeEquals(sha256Hex(sig.toByteArray()), expectedNorm) } ->
+                    SignatureStatus.VERIFIED_SAHL
+                else -> SignatureStatus.OTHER_KEY
+            }
             InstalledInfo(
                 packageName = packageName,
                 isInstalled = true,
                 versionName = info.versionName ?: code.toString(),
                 versionCode = code,
                 canLaunch = launchIntent != null,
+                signatureStatus = sigStatus,
+                installerPackage = getInstallerPackageNameCompat(context, packageName),
             )
         } catch (_: PackageManager.NameNotFoundException) {
             InstalledInfo(packageName = packageName, isInstalled = false)
@@ -149,13 +171,40 @@ object ApkDownloaderAndInstaller {
         return runCatching { context.startActivity(intent) }.isSuccess
     }
 
+    fun uninstallApp(context: Context, packageName: String): Boolean {
+        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(intent) }.isSuccess
+    }
+
+    fun isNetworkConnected(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    fun calculateCacheSizeBytes(context: Context): Long {
+        var total = 0L
+        File(context.cacheDir, APK_DIR).listFiles()?.forEach { if (it.isFile) total += it.length() }
+        for (name in listOf("catalog_cache.json", "release_cache_v1.json", "discovered_repos_v1.json")) {
+            val f = File(context.filesDir, name)
+            if (f.isFile) total += f.length()
+        }
+        return total
+    }
+
     fun downloadAndVerify(
         context: Context,
         app: CatalogApp,
         release: ReleaseInfo,
         strictShaRequired: Boolean,
-        onProgress: (Int) -> Unit,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (DownloadProgress) -> Unit,
     ): DownloadResult {
+        if (isCancelled()) {
+            return DownloadResult(false, error = VerifyError.Cancelled)
+        }
         if (!GitHubReleaseClient.isValidAssetUrl(app.repo, release.apkUrl)) {
             return DownloadResult(false, error = VerifyError.DownloadFailed("Untrusted asset URL"))
         }
@@ -171,10 +220,19 @@ object ApkDownloaderAndInstaller {
         finalFile.delete()
 
         try {
-            val computedSha = downloadWithSha256(release.apkUrl, tmpFile, onProgress)
+            val computedSha = downloadWithSha256(
+                startUrl = release.apkUrl,
+                expectedSize = release.apkSizeBytes,
+                target = tmpFile,
+                isCancelled = isCancelled,
+                onProgress = onProgress,
+            )
 
-            // Transition progress to -1 to indicate cryptographic verification phase
-            onProgress(-1)
+            if (isCancelled()) {
+                return DownloadResult(false, error = VerifyError.Cancelled)
+            }
+
+            onProgress(DownloadProgress(phase = DownloadPhase.VERIFYING, percent = 100))
 
             // 1. Check SHA-256 against expected checksum when available
             val expectedSha = release.expectedSha256?.lowercase()
@@ -211,6 +269,8 @@ object ApkDownloaderAndInstaller {
                 computedSha256 = computedSha,
                 shaVerified = shaVerified,
             )
+        } catch (_: DownloadCancelledException) {
+            return DownloadResult(false, error = VerifyError.Cancelled)
         } catch (e: Exception) {
             return DownloadResult(
                 success = false,
@@ -223,12 +283,15 @@ object ApkDownloaderAndInstaller {
 
     private fun downloadWithSha256(
         startUrl: String,
+        expectedSize: Long,
         target: File,
-        onProgress: (Int) -> Unit,
+        isCancelled: () -> Boolean,
+        onProgress: (DownloadProgress) -> Unit,
     ): String {
         var currentUrl = startUrl
         var conn: HttpURLConnection? = null
         for (hop in 0..5) {
+            if (isCancelled()) throw DownloadCancelledException()
             val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
@@ -258,37 +321,72 @@ object ApkDownloaderAndInstaller {
             if (activeConn.responseCode != HttpURLConnection.HTTP_OK) {
                 throw IOException("HTTP ${activeConn.responseCode}")
             }
-            val contentLength = activeConn.contentLengthLong
+            val contentLength = activeConn.contentLengthLong.takeIf { it > 0L } ?: expectedSize.coerceAtLeast(0L)
             if (contentLength > MAX_APK_BYTES) throw IOException("APK exceeds maximum size")
 
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
+            val startedMs = SystemClock.elapsedRealtime()
+            var lastEmitMs = 0L
             var lastPercent = -1
+
+            onProgress(
+                DownloadProgress(
+                    phase = DownloadPhase.DOWNLOADING,
+                    percent = 0,
+                    bytesDownloaded = 0L,
+                    totalBytes = contentLength,
+                    speedBytesPerSec = 0L,
+                )
+            )
 
             activeConn.inputStream.use { input ->
                 target.outputStream().use { output ->
                     val buf = ByteArray(32 * 1024)
                     while (true) {
+                        if (isCancelled()) throw DownloadCancelledException()
                         val n = input.read(buf)
                         if (n < 0) break
                         total += n
                         if (total > MAX_APK_BYTES) throw IOException("APK exceeds maximum size")
                         digest.update(buf, 0, n)
                         output.write(buf, 0, n)
-                        if (contentLength > 0) {
-                            val pct = ((total * 100L) / contentLength).toInt().coerceIn(0, 100)
-                            if (pct != lastPercent) {
-                                lastPercent = pct
-                                onProgress(pct)
-                            }
+
+                        val now = SystemClock.elapsedRealtime()
+                        val pct = if (contentLength > 0) ((total * 100L) / contentLength).toInt().coerceIn(0, 100) else 0
+                        if (pct != lastPercent && (now - lastEmitMs >= 120L || pct == 100)) {
+                            lastPercent = pct
+                            lastEmitMs = now
+                            val elapsedSec = ((now - startedMs).coerceAtLeast(100L)) / 1000.0
+                            val speed = (total / elapsedSec).toLong()
+                            onProgress(
+                                DownloadProgress(
+                                    phase = DownloadPhase.DOWNLOADING,
+                                    percent = pct,
+                                    bytesDownloaded = total,
+                                    totalBytes = contentLength,
+                                    speedBytesPerSec = speed,
+                                )
+                            )
                         }
                     }
                 }
             }
-            if (total == 0L || (contentLength > 0 && total != contentLength)) {
+            if (isCancelled()) throw DownloadCancelledException()
+            val exactHeaderLen = activeConn.contentLengthLong
+            if (total == 0L || (exactHeaderLen > 0 && total != exactHeaderLen)) {
                 throw IOException("Incomplete download")
             }
-            onProgress(100)
+            val totalElapsedSec = ((SystemClock.elapsedRealtime() - startedMs).coerceAtLeast(100L)) / 1000.0
+            onProgress(
+                DownloadProgress(
+                    phase = DownloadPhase.DOWNLOADING,
+                    percent = 100,
+                    bytesDownloaded = total,
+                    totalBytes = total,
+                    speedBytesPerSec = (total / totalElapsedSec).toLong(),
+                )
+            )
             return bytesToHex(digest.digest())
         } finally {
             activeConn.disconnect()

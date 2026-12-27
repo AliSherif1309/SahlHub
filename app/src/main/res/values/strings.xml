@@ -16,12 +16,19 @@
     <string name="install">Install</string>
     <string name="update">Update</string>
     <string name="reinstall">Reinstall</string>
+    <string name="uninstall">Uninstall</string>
     <string name="view_release">GitHub Release</string>
     <string name="retry">Retry</string>
+    <string name="retry_failed">Retry failed (%1$d)</string>
     <string name="check_now">Check now</string>
     <string name="grant_install_permission">Allow app installs</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_store">Store</string>
+    <string name="nav_updates">Updates</string>
+    <string name="nav_my_apps">My Apps</string>
 
     <!-- Tabs / filters -->
     <string name="filter_all">All</string>
@@ -31,12 +38,27 @@
     <string name="filter_tv">TV</string>
 
     <!-- Categories -->
-    <string name="cat_all">All Categories</string>
+    <string name="cat_all">All</string>
     <string name="cat_communication">Communication</string>
     <string name="cat_islamic">Islamic</string>
     <string name="cat_productivity">Productivity</string>
     <string name="cat_media">Media &amp; Files</string>
     <string name="cat_system">System &amp; Tools</string>
+    <string name="cat_tv">Android TV</string>
+
+    <!-- Sort -->
+    <string name="sort_label">Sort</string>
+    <string name="sort_smart">Smart</string>
+    <string name="sort_recent">Recently Updated</string>
+    <string name="sort_name">Name (A–Z)</string>
+    <string name="sort_size">Largest First</string>
+
+    <!-- Starter Packs & Discovery -->
+    <string name="packs_header">Quick Setup Packs</string>
+    <string name="pack_remaining">%1$d to install</string>
+    <string name="pack_all_installed">All installed</string>
+    <string name="recently_released_header">Recently Released</string>
+    <string name="offline_banner">Offline mode — showing cached catalog &amp; releases</string>
 
     <!-- Summary banner -->
     <string name="summary_checking">Checking GitHub Releases…</string>
@@ -55,10 +77,15 @@
     <string name="status_checking">Checking…</string>
     <string name="status_no_release">No release yet</string>
     <string name="status_error">Check failed</string>
+    <string name="status_queued">Queued</string>
+    <string name="added_to_queue">Added %1$s to queue</string>
+    <string name="download_cancelled">Download cancelled</string>
     <string name="tv_badge">Android TV</string>
     <string name="badge_discovered">New</string>
     <string name="badge_sha_verified">SHA-256</string>
     <string name="badge_key_verified">Sahl Key</string>
+    <string name="badge_silent_ready">Seamless updates</string>
+    <string name="badge_key_mismatch">Different key</string>
 
     <!-- Version labels -->
     <string name="version_installed">Installed: %1$s</string>
@@ -81,29 +108,53 @@
     <string name="err_pkg_mismatch">Security check failed: Package ID does not match catalog.</string>
     <string name="err_download_failed">Download failed: %1$s</string>
     <string name="err_no_apk">No compatible APK found in latest release.</string>
+    <string name="sig_mismatch_warning">Installed app is signed with a different key (e.g. a debug build). Uninstall it first before installing the verified CN=Sahl Apps release.</string>
 
     <!-- Batch queue & Install All -->
     <string name="update_all_count">Update All (%1$d)</string>
     <string name="update_all_sub">Verified updates · Sahl Hub updates last</string>
     <string name="install_all_count">Install All (%1$d)</string>
     <string name="install_all_title">Install Sahl Apps</string>
-    <string name="install_all_sub">Choose compatible phone apps to install sequentially.</string>
+    <string name="install_all_sub">Choose compatible apps to install sequentially.</string>
     <string name="install_selected_count">Install Selected (%1$d)</string>
     <string name="select_all">Select all</string>
     <string name="select_none">Clear</string>
-    <string name="batch_updating_progress">Updating %1$d of %2$d: %3$s…</string>
-    <string name="batch_installing_progress">Installing %1$d of %2$d: %3$s…</string>
-    <string name="batch_phase_verifying">Verifying checksum &amp; Sahl signature…</string>
+    <string name="batch_updating_progress">Updating %1$d of %2$d: %3$s</string>
+    <string name="batch_installing_progress">Installing %1$d of %2$d: %3$s</string>
+    <string name="batch_phase_verifying">Verifying SHA-256 &amp; Sahl signature…</string>
     <string name="batch_phase_installing">Installing package…</string>
     <string name="batch_summary_updated">Updated %1$d of %2$d apps</string>
     <string name="batch_summary_installed">Installed %1$d of %2$d apps</string>
-    <string name="batch_summary_with_issues">%1$d succeeded · %2$d skipped/failed</string>
+    <string name="batch_summary_with_issues">%1$d succeeded · %2$d failed/cancelled</string>
     <string name="batch_summary_cancelled">Queue cancelled · %1$d completed</string>
     <string name="batch_cancelling">Cancelling…</string>
     <string name="dismiss">Dismiss</string>
 
-    <!-- Details bottom sheet & quick actions -->
+    <!-- Suite Audit & Diagnostics -->
+    <string name="audit_title">Suite Security &amp; Health</string>
+    <string name="audit_subtitle">Live on-device certificate verification &amp; diagnostics</string>
+    <string name="audit_all_verified">All %1$d installed apps verified (CN=Sahl Apps)</string>
+    <string name="audit_some_mismatch">%1$d of %2$d verified · %3$d signed with another key</string>
+    <string name="audit_none_installed">No Sahl apps installed yet</string>
+    <string name="audit_silent_summary">%1$d of %2$d apps ready for seamless updates</string>
+    <string name="audit_api_quota">GitHub API Quota</string>
+    <string name="audit_api_quota_val">%1$d / %2$d remaining</string>
+    <string name="audit_api_fallback">Web fallback active (0 API quota used)</string>
+    <string name="audit_api_not_checked">Not queried yet this session</string>
+    <string name="audit_cache_usage">Cache &amp; Storage</string>
+    <string name="audit_export_suite">Share My Suite</string>
+    <string name="audit_installed_apps">Installed Apps Verification</string>
+    <string name="audit_verified_short">Verified</string>
+    <string name="audit_mismatch_short">Other key</string>
+
+    <!-- Details bottom sheet & version history -->
     <string name="whats_new">What\'s New</string>
+    <string name="version_history">Version History</string>
+    <string name="load_history">Load previous versions</string>
+    <string name="loading_history">Loading releases…</string>
+    <string name="history_empty">No additional releases found.</string>
+    <string name="install_version">Install %1$s</string>
+    <string name="current_version_badge">Installed</string>
     <string name="action_share">Share</string>
     <string name="action_app_info">App Info</string>
     <string name="action_github">GitHub</string>
@@ -157,6 +208,7 @@
     <string name="settings_github_token_sub">Raises API limit from 60/hr to 5,000/hr (stored locally)</string>
     <string name="settings_token_hint">ghp_… (leave blank for anonymous)</string>
     <string name="settings_clear_cache">Clear downloaded APKs &amp; cache</string>
+    <string name="settings_clear_cache_sub">Currently using %1$s</string>
     <string name="cache_cleared">Cache cleared</string>
     <string name="settings_about">About Sahl Hub</string>
     <string name="settings_about_sub">v%1$s · Trusted CN=Sahl Apps Fingerprint</string>
@@ -177,7 +229,7 @@
 
     <!-- Empty states & crash -->
     <string name="empty_updates">Everything installed is up to date!</string>
-    <string name="empty_installed">No Sahl apps installed yet. Switch to Available to install them.</string>
+    <string name="empty_installed">No Sahl apps installed yet. Open the Store tab to install them.</string>
     <string name="empty_tv">No Android TV apps available right now.</string>
     <string name="empty_search">No matching Sahl apps.</string>
     <string name="crash_title">Sahl Hub stopped unexpectedly</string>
