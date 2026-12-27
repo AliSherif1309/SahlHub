@@ -24,11 +24,14 @@
 
 | Feature | What it gives you |
 |---|---|
-| 🔐 **Cryptographic Verification** | Verifies every APK against `SHA256SUMS.txt` / `SHA256SUMS` **and** pins the `CN=Sahl Apps` signing certificate fingerprint before install. |
-| 📦 **Hybrid & Auto-Discovery Catalog** | Combines bundled `catalog.json`, remote GitHub catalog sync, and ETag-cached auto-discovery of newly published `AliSherif1309/Sahl*` repos. |
-| 🔗 **Dynamic Sahl Union Detection** | Detects installed Sahl apps via `com.sahl.action.UNION_APP` and explicit `<queries>` with zero `QUERY_ALL_PACKAGES` permission. |
-| 🔋 **Battery-Safe Background Checks** | Defaults to **Daily (24h)**, **Wi-Fi Only**, and `requiresBatteryNotLow`, checking **only installed apps** and posting Emerald/Gold `SahlNotif` cards. |
-| 🌙 **Bilingual & Calm** | Arabic & English interface (RTL/LTR), bundled offline **Thmanyah** typography, numeral style (`١٢٣` / `123`), and Sahl Dark-Emerald & Gold theme. |
+| 🏪 **3-Tab Storefront & Quick Setup Packs** | Dedicated **Store**, **Updates**, and **My Apps** navigation with Arabic-normalized search, smart/recency/size sorting, bespoke offline app icons, and 1-tap **Quick Setup Packs** (Essentials, Productivity, Communication, Media). |
+| 🚀 **Live Unified Install Queue** | Tap any apps to enqueue sequentially with live speed (`MB/s`), MB progress, per-app or full cancellation, **Retry Failed**, and automatic Sahl Hub self-update ordering last. |
+| 📜 **Markdown Changelogs & Version History** | Formatted **What's New** previews right on update cards plus on-demand **Version History** to inspect older releases and install verified previous versions. |
+| 🔐 **Live Suite Security & Cryptographic Verification** | Audits every installed Sahl app against the pinned `CN=Sahl Apps` signing key on-device, warns before incompatible key updates, verifies `SHA256SUMS.txt`, and supports seamless Android 12+ updates. |
+| 📦 **Hybrid & Auto-Discovery Catalog** | Combines bundled `catalog.json`, remote GitHub catalog sync, and ETag-cached auto-discovery of newly published `AliSherif1309/Sahl*` repos with zero-rate-limit web fallback. |
+| 🔗 **Dynamic Sahl Union Detection** | Detects installed Sahl apps via `com.sahl.action.UNION_APP` and explicit `<queries>` with zero `QUERY_ALL_PACKAGES` permission, plus live install/uninstall sync and **Share My Suite** export. |
+| 🔋 **Battery-Safe Background Checks** | Defaults to **Daily (24h)**, **Wi-Fi Only**, and `requiresBatteryNotLow`, checking **only installed apps** and posting Emerald/Gold `SahlNotif` cards that deep-link straight to Updates. |
+| 🌙 **Bilingual & Calm** | Arabic & English interface (RTL/LTR), bundled offline **Thmanyah** typography, numeral style (`١٢٣` / `123`), and classic Sahl Dark-Emerald & Gold theme. |
 
 ---
 

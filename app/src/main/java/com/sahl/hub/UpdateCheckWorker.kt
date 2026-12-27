@@ -59,6 +59,9 @@ object UpdateScheduler {
 
 object UpdateNotifier {
     const val CHANNEL_ID = "sahl_updates"
+    const val EXTRA_OPEN_TAB = "open_tab"
+    const val TAB_UPDATES = "updates"
+
     private const val NOTIF_ID = 7001
     private const val PREF_NOTIFIED_STAMP = "last_notified_updates"
 
@@ -76,8 +79,19 @@ object UpdateNotifier {
         }
     }
 
+    fun clearNotification(context: Context) {
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(NOTIF_ID)
+        }
+        SahlUi.prefs(context).edit().remove(PREF_NOTIFIED_STAMP).apply()
+    }
+
     fun notifyUpdates(context: Context, updates: List<AppEntryState>) {
-        if (updates.isEmpty()) return
+        if (updates.isEmpty()) {
+            clearNotification(context)
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -121,7 +135,8 @@ object UpdateNotifier {
         }
 
         val intent = Intent(localized, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(EXTRA_OPEN_TAB, TAB_UPDATES)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(
             localized,
             0,
@@ -207,6 +222,8 @@ class UpdateCheckWorker(
 
         if (updates.isNotEmpty()) {
             UpdateNotifier.notifyUpdates(ctx, updates)
+        } else {
+            UpdateNotifier.clearNotification(ctx)
         }
         return Result.success()
     }

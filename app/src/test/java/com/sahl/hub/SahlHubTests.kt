@@ -535,4 +535,151 @@ class SahlHubTests {
         assertTrue(cleaned.contains("Added Batch Update Queue"))
         assertFalse(cleaned.contains("SHA-256"))
     }
+
+    @Test
+    fun previewReleaseNotes_stripsMarkdownNoiseAndLimitsToTwoLines() {
+        val raw = "## Highlights\n- **Fast** queue with `SHA-256` checks\n- Third line ignored"
+        val preview = BatchInstallQueue.previewReleaseNotes(raw)
+        assertTrue(preview.contains("Highlights"))
+        assertTrue(preview.contains("• Fast queue with SHA-256 checks"))
+        assertFalse(preview.contains("**"))
+        assertFalse(preview.contains("`"))
+        assertFalse(preview.contains("Third line"))
+    }
+
+    @Test
+    fun markdownStripLinks_keepsDisplayTextOnly() {
+        assertEquals(
+            "See Sahl Hub for details",
+            MarkdownFormatter.stripLinks("See [Sahl Hub](https://github.com/AliSherif1309/SahlHub) for details"),
+        )
+    }
+
+    @Test
+    fun relativeAge_formatsEnglishAndArabicCorrectly() {
+        val now = java.time.Instant.parse("2026-12-27T12:00:00Z").toEpochMilli()
+        assertEquals("Today", MarkdownFormatter.formatRelativeAge("2026-12-27T08:00:00Z", now, arabic = false))
+        assertEquals("Yesterday", MarkdownFormatter.formatRelativeAge("2026-12-26T08:00:00Z", now, arabic = false))
+        assertEquals("3d ago", MarkdownFormatter.formatRelativeAge("2026-12-24T08:00:00Z", now, arabic = false))
+        assertEquals("2w ago", MarkdownFormatter.formatRelativeAge("2026-12-10T08:00:00Z", now, arabic = false))
+
+        assertEquals("اليوم", MarkdownFormatter.formatRelativeAge("2026-12-27T08:00:00Z", now, arabic = true, arabicNumerals = true))
+        assertEquals("أمس", MarkdownFormatter.formatRelativeAge("2026-12-26T08:00:00Z", now, arabic = true, arabicNumerals = true))
+        assertEquals("منذ ٣ أيام", MarkdownFormatter.formatRelativeAge("2026-12-24T08:00:00Z", now, arabic = true, arabicNumerals = true))
+    }
+
+    @Test
+    fun installQueueController_enqueuesDeduplicatesKeepsSelfLastAndCancels() {
+        val ctrl = InstallQueueController(selfPackageName = "com.sahl.hub")
+        val hub = CatalogApp("sahl_hub", "com.sahl.hub", "AliSherif1309/SahlHub", "Sahl Hub", "سهل هب", "", "", "system", "#0B5D4B")
+        val notes = CatalogApp("sahl_notes", "com.sahl.notes", "AliSherif1309/SahlNotes", "Sahl Notes", "ملاحظات", "", "", "productivity", "#0B5D4B")
+        val calc = CatalogApp("sahl_calc", "com.sahl.calc", "AliSherif1309/SahlCalc", "Sahl Calc", "حاسبة", "", "", "productivity", "#0B5D4B")
+
+        val added = ctrl.enqueue(
+            listOf(
+                InstallQueueController.QueueItem(hub, sampleRelease(hub.repo), isUpdate = true),
+                InstallQueueController.QueueItem(notes, sampleRelease(notes.repo), isUpdate = true),
+                InstallQueueController.QueueItem(notes, sampleRelease(notes.repo), isUpdate = true), // dup
+            ),
+            BatchMode.UPDATE,
+        )
+        assertEquals(2, added)
+
+        val first = ctrl.pollNext()
+        assertEquals("com.sahl.notes", first?.app?.packageName)
+
+        // Enqueue another app while notes is active; hub must stay last
+        assertEquals(1, ctrl.enqueue(listOf(InstallQueueController.QueueItem(calc, sampleRelease(calc.repo), isUpdate = false)), BatchMode.INSTALL))
+        assertTrue(ctrl.isPackageQueuedOrActive("com.sahl.calc"))
+
+        // Cancel pending calc without stopping notes or hub
+        assertTrue(ctrl.cancelPackage("com.sahl.calc"))
+        assertFalse(ctrl.isPackageQueuedOrActive("com.sahl.calc"))
+
+        ctrl.finishActive(succeeded = true)
+        val second = ctrl.pollNext()
+        assertEquals("com.sahl.hub", second?.app?.packageName)
+        ctrl.finishActive(succeeded = false, errorMessage = "boom")
+
+        val snap = ctrl.snapshot()
+        assertFalse(snap.isRunning)
+        assertEquals(1, snap.completedCount)
+        assertEquals(1, snap.cancelledCount)
+        assertEquals(1, snap.failedItems.size)
+        assertEquals("com.sahl.hub", snap.failedItems.first().first.app.packageName)
+    }
+
+    @Test
+    fun sortEntries_andStarterPacks_workAccurately() {
+        val adhan = AppEntryState(
+            CatalogApp("sahl_adhan", "com.sahl.adhan", "AliSherif1309/SahlAdhan", "Sahl Adhan", "سهل للأذان", "", "", "islamic", "#0B5D4B"),
+            InstalledInfo("com.sahl.adhan", false),
+            sampleRelease("AliSherif1309/SahlAdhan", "v1.9").copy(publishedAt = "2026-12-26T10:00:00Z", apkSizeBytes = 2_000_000),
+        )
+        val qibla = AppEntryState(
+            CatalogApp("sahl_qibla", "com.sahl.qibla", "AliSherif1309/SahlQibla", "Sahl Qibla", "سهل للقبلة", "", "", "islamic", "#0B5D4B"),
+            InstalledInfo("com.sahl.qibla", true, "1.0", 1, signatureStatus = SignatureStatus.VERIFIED_SAHL),
+            sampleRelease("AliSherif1309/SahlQibla", "v1.0").copy(publishedAt = "2026-12-20T10:00:00Z", apkSizeBytes = 8_000_000),
+        )
+
+        val byRecent = BatchInstallQueue.sortEntries(listOf(qibla, adhan), SortMode.RECENT)
+        assertEquals("com.sahl.adhan", byRecent.first().app.packageName)
+
+        val bySize = BatchInstallQueue.sortEntries(listOf(adhan, qibla), SortMode.SIZE)
+        assertEquals("com.sahl.qibla", bySize.first().app.packageName)
+
+        val essentialsPack = BatchInstallQueue.STARTER_PACKS.first { it.id == "essentials" }
+        val remaining = BatchInstallQueue.eligibleAppsForPack(essentialsPack, listOf(adhan, qibla), isTvDevice = false)
+        assertEquals(listOf("com.sahl.adhan"), remaining.map { it.app.packageName })
+
+        val export = BatchInstallQueue.buildInstalledSuiteExport(listOf(adhan, qibla), arabic = false)
+        assertTrue(export.contains("Sahl Qibla"))
+        assertFalse(export.contains("Sahl Adhan"))
+    }
+
+    @Test
+    fun parseReleaseListJson_skipsDraftsAndPrereleases() {
+        val listJson = """
+            [
+              {
+                "tag_name": "v2.0-beta",
+                "draft": false,
+                "prerelease": true,
+                "published_at": "2026-12-26T10:00:00Z",
+                "assets": [
+                  {"name": "SahlNotes-v2.0-beta.apk", "size": 3000, "state": "uploaded", "browser_download_url": "https://github.com/AliSherif1309/SahlNotes/releases/download/v2.0-beta/SahlNotes-v2.0-beta.apk"}
+                ]
+              },
+              {
+                "tag_name": "v1.5",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2026-12-25T10:00:00Z",
+                "body": "- Improved sync",
+                "assets": [
+                  {"name": "SahlNotes-v1.5.apk", "size": 3100, "state": "uploaded", "browser_download_url": "https://github.com/AliSherif1309/SahlNotes/releases/download/v1.5/SahlNotes-v1.5.apk"}
+                ]
+              },
+              {
+                "tag_name": "v1.4",
+                "draft": false,
+                "prerelease": false,
+                "published_at": "2026-12-10T10:00:00Z",
+                "body": "- Initial",
+                "assets": [
+                  {"name": "SahlNotes-v1.4.apk", "size": 2900, "state": "uploaded", "browser_download_url": "https://github.com/AliSherif1309/SahlNotes/releases/download/v1.4/SahlNotes-v1.4.apk"}
+                ]
+              }
+            ]
+        """.trimIndent()
+        val parsed = GitHubReleaseClient.parseReleaseListJson(
+            repo = "AliSherif1309/SahlNotes",
+            json = listJson,
+            apkMatch = null,
+            supportedAbis = listOf("arm64-v8a"),
+        )
+        assertEquals(2, parsed.size)
+        assertEquals("v1.5", parsed[0].tagName)
+        assertEquals("v1.4", parsed[1].tagName)
+    }
 }

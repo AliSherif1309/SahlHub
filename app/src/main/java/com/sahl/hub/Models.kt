@@ -59,13 +59,30 @@ data class ReleaseInfo(
     val etag: String?,
 )
 
+enum class SignatureStatus {
+    NOT_INSTALLED,
+    VERIFIED_SAHL,
+    OTHER_KEY,
+    UNKNOWN,
+}
+
 data class InstalledInfo(
     val packageName: String,
     val isInstalled: Boolean,
     val versionName: String? = null,
     val versionCode: Long = 0L,
     val canLaunch: Boolean = false,
-)
+    val signatureStatus: SignatureStatus = SignatureStatus.NOT_INSTALLED,
+    val installerPackage: String? = null,
+) {
+    fun supportsSilentUpdate(sdkInt: Int, selfPackageName: String = BatchInstallQueue.SELF_PACKAGE_NAME): Boolean =
+        isInstalled && BatchInstallQueue.shouldUseSilentUpdate(
+            sdkInt = sdkInt,
+            installerPackageName = installerPackage,
+            selfPackageName = selfPackageName,
+            isUpdate = true,
+        )
+}
 
 enum class CheckStatus {
     IDLE,
@@ -75,13 +92,61 @@ enum class CheckStatus {
     ERROR,
 }
 
+enum class DownloadPhase {
+    QUEUED,
+    DOWNLOADING,
+    VERIFYING,
+    INSTALLING,
+}
+
+data class DownloadProgress(
+    val phase: DownloadPhase,
+    val percent: Int = 0, // 0..100 when DOWNLOADING
+    val bytesDownloaded: Long = 0L,
+    val totalBytes: Long = 0L,
+    val speedBytesPerSec: Long = 0L,
+)
+
+enum class SortMode {
+    SMART,
+    RECENT,
+    NAME,
+    SIZE,
+}
+
+enum class MainTab {
+    STORE,
+    UPDATES,
+    MY_APPS,
+}
+
+data class StarterPack(
+    val id: String,
+    val titleEn: String,
+    val titleAr: String,
+    val descEn: String,
+    val descAr: String,
+    val accentHex: String,
+    val packageNames: List<String>,
+) {
+    fun displayTitle(arabic: Boolean): String = if (arabic) titleAr else titleEn
+    fun displayDesc(arabic: Boolean): String = if (arabic) descAr else descEn
+}
+
+data class RateLimitInfo(
+    val remaining: Int = -1,
+    val limit: Int = -1,
+    val resetEpochSec: Long = 0L,
+    val usedWebFallback: Boolean = false,
+)
+
 data class AppEntryState(
     val app: CatalogApp,
     val installed: InstalledInfo,
     val release: ReleaseInfo? = null,
     val status: CheckStatus = CheckStatus.IDLE,
     val errorMessage: String? = null,
-    val downloadProgress: Int? = null, // 0..100 while downloading, -1 while verifying
+    val downloadProgress: DownloadProgress? = null,
 ) {
     val hasUpdate: Boolean
         get() {
@@ -95,6 +160,9 @@ data class AppEntryState(
 
     val isUpToDate: Boolean
         get() = installed.isInstalled && release != null && !hasUpdate
+
+    val hasSignatureMismatch: Boolean
+        get() = installed.isInstalled && installed.signatureStatus == SignatureStatus.OTHER_KEY
 
     /**
      * Auto-discovered GitHub repos are only surfaced once they have at least one published

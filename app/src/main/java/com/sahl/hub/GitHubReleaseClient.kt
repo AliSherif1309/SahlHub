@@ -19,6 +19,8 @@ import java.net.URL
  * 3. Smart APK selection supporting ABI splits (e.g. SahlPDF arm64-v8a) and multi-APK repos
  *    (e.g. SahlTV-Launcher `SahlTV.apk`).
  * 4. Automatic `SHA256SUMS.txt` / `SHA256SUMS` and release-body SHA-256 extraction.
+ * 5. On-demand Release History loader for inspecting previous versions and verified rollbacks.
+ * 6. Live GitHub API rate-limit telemetry (`X-RateLimit-Remaining` / `X-RateLimit-Limit`).
  */
 object GitHubReleaseClient {
 
@@ -31,6 +33,10 @@ object GitHubReleaseClient {
     private val EXPANDED_ASSET_HREF = Regex("href=\"(/[^\"\\s]+/releases/download/[^\"\\s]+)\"")
 
     private val cacheLock = Any()
+
+    @Volatile
+    var lastRateLimit: RateLimitInfo = RateLimitInfo()
+        private set
 
     data class FetchOutcome(
         val release: ReleaseInfo?,
@@ -87,7 +93,9 @@ object GitHubReleaseClient {
                 conn.setRequestProperty("If-None-Match", cached!!.etag)
             }
             try {
-                when (val code = conn.responseCode) {
+                val code = conn.responseCode
+                captureRateLimit(conn, usedFallback = false)
+                when (code) {
                     HttpURLConnection.HTTP_NOT_MODIFIED -> {
                         if (cached != null) {
                             return@runCatching FetchOutcome(
@@ -136,6 +144,7 @@ object GitHubReleaseClient {
             fetchViaWebFallback(app, supportedAbis)
         }
         if (webResult.isSuccess) {
+            lastRateLimit = lastRateLimit.copy(usedWebFallback = true)
             val rel = webResult.getOrNull()
             return if (rel != null) {
                 FetchOutcome(rel, CheckStatus.OK)
@@ -151,6 +160,73 @@ object GitHubReleaseClient {
         return FetchOutcome(cached, if (cached != null) CheckStatus.OK else CheckStatus.ERROR, errMsg)
     }
 
+    /**
+     * Fetches up to [limit] recent published non-draft/non-prerelease versions for the Version History
+     * sheet inside App Details. Does not consume extra quota unless the user explicitly taps History.
+     */
+    fun fetchReleaseHistory(
+        context: Context,
+        app: CatalogApp,
+        limit: Int = 6,
+        supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
+    ): List<ReleaseInfo> {
+        val token = SahlUi.githubToken(context).takeIf { it.isNotBlank() }
+        val url = "https://api.github.com/repos/${app.repo}/releases?per_page=${limit.coerceIn(1, 15)}"
+        return runCatching {
+            val conn = openConnection(url, accept = "application/vnd.github+json", token = token)
+            try {
+                val code = conn.responseCode
+                captureRateLimit(conn, usedFallback = false)
+                if (code != HttpURLConnection.HTTP_OK) return@runCatching emptyList()
+                val body = readBounded(conn, MAX_JSON_BYTES)
+                parseReleaseListJson(
+                    repo = app.repo,
+                    json = body,
+                    apkMatch = app.apkMatch,
+                    supportedAbis = supportedAbis,
+                ).take(limit)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    /**
+     * Populates `expectedSha256` from the release's `SHA256SUMS` asset if not already present.
+     * Useful before installing an older release picked from Version History.
+     */
+    fun ensureExpectedSha256(context: Context, release: ReleaseInfo): ReleaseInfo {
+        if (!release.expectedSha256.isNullOrBlank() || release.sha256AssetUrl.isNullOrBlank()) {
+            return release
+        }
+        val token = SahlUi.githubToken(context).takeIf { it.isNotBlank() }
+        return populateExpectedSha256(release, token)
+    }
+
+    internal fun parseReleaseListJson(
+        repo: String,
+        json: String,
+        apkMatch: String?,
+        supportedAbis: List<String>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<ReleaseInfo> {
+        val arr = JSONArray(json)
+        val list = ArrayList<ReleaseInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val rel = parseReleaseObject(
+                repo = repo,
+                o = obj,
+                apkMatch = apkMatch,
+                supportedAbis = supportedAbis,
+                etag = null,
+                nowMs = nowMs,
+            )
+            if (rel != null) list.add(rel)
+        }
+        return list
+    }
+
     internal fun parseReleaseApiJson(
         repo: String,
         json: String,
@@ -158,8 +234,23 @@ object GitHubReleaseClient {
         supportedAbis: List<String>,
         etag: String?,
         nowMs: Long = System.currentTimeMillis(),
+    ): ReleaseInfo? = parseReleaseObject(
+        repo = repo,
+        o = JSONObject(json),
+        apkMatch = apkMatch,
+        supportedAbis = supportedAbis,
+        etag = etag,
+        nowMs = nowMs,
+    )
+
+    private fun parseReleaseObject(
+        repo: String,
+        o: JSONObject,
+        apkMatch: String?,
+        supportedAbis: List<String>,
+        etag: String?,
+        nowMs: Long,
     ): ReleaseInfo? {
-        val o = JSONObject(json)
         if (o.optBoolean("draft") || o.optBoolean("prerelease")) return null
         val tag = o.optString("tag_name").trim()
         if (tag.isEmpty()) return null
@@ -200,6 +291,20 @@ object GitHubReleaseClient {
             fetchedAtMs = nowMs,
             etag = etag,
         )
+    }
+
+    private fun captureRateLimit(conn: HttpURLConnection, usedFallback: Boolean) {
+        val rem = conn.getHeaderField("X-RateLimit-Remaining")?.toIntOrNull()
+        val lim = conn.getHeaderField("X-RateLimit-Limit")?.toIntOrNull()
+        val rst = conn.getHeaderField("X-RateLimit-Reset")?.toLongOrNull()
+        if (rem != null && lim != null) {
+            lastRateLimit = RateLimitInfo(
+                remaining = rem,
+                limit = lim,
+                resetEpochSec = rst ?: 0L,
+                usedWebFallback = usedFallback,
+            )
+        }
     }
 
     /**
@@ -251,8 +356,6 @@ object GitHubReleaseClient {
      */
     internal fun parseSha256Sums(content: String, apkFileName: String): String? {
         val targetBase = apkFileName.substringAfterLast('/').lowercase()
-        var singleHash: String? = null
-        var validLines = 0
 
         for (rawLine in content.lineSequence()) {
             val line = rawLine.trim()
@@ -260,14 +363,10 @@ object GitHubReleaseClient {
             val m = SHA_LINE_REGEX.matchEntire(line) ?: continue
             val hash = m.groupValues[1].lowercase()
             val fileToken = m.groupValues[2].trim().removePrefix("./").substringAfterLast('/').lowercase()
-            validLines++
-            if (validLines == 1) singleHash = hash else singleHash = null
             if (fileToken == targetBase) {
                 return hash
             }
         }
-        // If a single-APK release has a 1-line SHA256SUMS file where filename differed slightly,
-        // only accept an exact basename match (never blindly accept a mismatched filename!).
         return null
     }
 

@@ -233,10 +233,23 @@ class SettingsActivity : SahlActivity() {
             },
         )
 
-        // Section 3: Verification & Catalog
+        // Section 3: Verification, Catalog & Live Diagnostics
         sectionHeader(getString(R.string.settings_security))
         val currentToken = SahlUi.githubToken(this)
-        val tokenStatus = if (currentToken.isNotBlank()) "••••${currentToken.takeLast(4)}" else getString(R.string.settings_github_token_sub)
+        val rl = GitHubReleaseClient.lastRateLimit
+        val quotaSuffix = when {
+            rl.usedWebFallback -> " · ${getString(R.string.audit_api_fallback)}"
+            rl.limit > 0 -> " · ${NumeralFormatter.format(this, getString(R.string.audit_api_quota_val, rl.remaining, rl.limit))}"
+            else -> ""
+        }
+        val tokenStatus = if (currentToken.isNotBlank()) {
+            "••••${currentToken.takeLast(4)}$quotaSuffix"
+        } else {
+            "${getString(R.string.settings_github_token_sub)}$quotaSuffix"
+        }
+        val cacheBytes = ApkDownloaderAndInstaller.calculateCacheSizeBytes(this)
+        val cacheSizeText = SahlUi.formatSize(this, cacheBytes).ifBlank { NumeralFormatter.format(this, "0 KB") }
+
         cardGroup(
             pillToggleRow(
                 getString(R.string.settings_strict_sha),
@@ -255,12 +268,16 @@ class SettingsActivity : SahlActivity() {
             clickRow(getString(R.string.settings_github_token), tokenStatus) {
                 showTokenDialog()
             },
-            clickRow(getString(R.string.settings_clear_cache), "") {
+            clickRow(
+                getString(R.string.settings_clear_cache),
+                getString(R.string.settings_clear_cache_sub, cacheSizeText),
+            ) {
                 ApkDownloaderAndInstaller.cleanCachedApks(this)
                 GitHubReleaseClient.clearCache(this)
                 GitHubRepoDiscovery.clearCache(this)
                 CatalogRepository.clearRemoteCache(this)
                 Toast.makeText(this, getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show()
+                recreate()
             },
         )
 
