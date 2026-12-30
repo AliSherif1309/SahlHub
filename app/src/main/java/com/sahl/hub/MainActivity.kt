@@ -50,7 +50,7 @@ class MainActivity : SahlActivity() {
 
     private val queueController = InstallQueueController()
     private val iconCache = HashMap<String, Drawable>()
-    private val cardHolders = HashMap<String, CardProgressHolder>()
+    private val cardHolders = HashMap<String, MutableList<CardProgressHolder>>()
 
     private var catalog: Catalog? = null
     private val entries = LinkedHashMap<String, AppEntryState>()
@@ -96,7 +96,12 @@ class MainActivity : SahlActivity() {
 
     private val coalescedRenderRunnable = Runnable {
         pendingRenderScheduled = false
-        renderCurrentTab()
+        if (isFinishing || isDestroyed) return@Runnable
+        if (activeTab == MainTab.STORE && searchInputRef?.hasFocus() == true) {
+            renderStoreListOnly()
+        } else {
+            renderCurrentTab()
+        }
         renderBottomNav()
         updateShieldBadge()
     }
@@ -131,6 +136,7 @@ class MainActivity : SahlActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (isRecreatingForConfigChange) return
         refreshInstalledOnly()
         val pending = pendingInstallRequest
         if (pending != null && ApkDownloaderAndInstaller.canRequestInstalls(this)) {
@@ -345,6 +351,7 @@ class MainActivity : SahlActivity() {
             val cachedMap = GitHubReleaseClient.loadCachedReleases(this).toMutableMap()
 
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 catalog = activeCatalog
                 for (app in mergedApps) {
                     val existing = entries[app.packageName]
@@ -370,6 +377,7 @@ class MainActivity : SahlActivity() {
                             synchronized(cachedMap) { cachedMap[app.repo] = outcome.release }
                         }
                         runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
                             val cur = entries[app.packageName] ?: return@runOnUiThread
                             entries[app.packageName] = cur.copy(
                                 release = outcome.release,
@@ -390,11 +398,19 @@ class MainActivity : SahlActivity() {
 
             runOnUiThread {
                 refreshing.set(false)
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 setRefreshSpinning(false)
                 if (visibleEntries().none { it.hasUpdate }) {
                     UpdateNotifier.clearNotification(this)
                 }
-                renderAll()
+                if (activeTab == MainTab.STORE && searchInputRef?.hasFocus() == true) {
+                    renderStoreListOnly()
+                    renderBottomNav()
+                    renderQueueDock()
+                    updateShieldBadge()
+                } else {
+                    renderAll()
+                }
             }
         }
     }
@@ -411,6 +427,7 @@ class MainActivity : SahlActivity() {
                 GitHubReleaseClient.saveCachedReleases(this, cachedMap)
             }
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 val latest = entries[app.packageName] ?: return@runOnUiThread
                 entries[app.packageName] = latest.copy(
                     release = outcome.release,
@@ -469,6 +486,12 @@ class MainActivity : SahlActivity() {
                 }
                 isClickable = true
                 isFocusable = true
+                isSelected = selected
+                contentDescription = if (tab == MainTab.UPDATES && updateCount > 0) {
+                    "$title (${NumeralFormatter.formatInt(context, updateCount)})"
+                } else {
+                    title
+                }
                 setOnClickListener {
                     if (activeTab != tab) {
                         activeTab = tab
@@ -1379,7 +1402,7 @@ class MainActivity : SahlActivity() {
         card.addView(progWrap)
 
         val holder = CardProgressHolder(progWrap, progLabel, progMeta, progBar)
-        cardHolders[app.packageName] = holder
+        cardHolders.getOrPut(app.packageName) { mutableListOf() }.add(holder)
         state.downloadProgress?.let { bindCardProgress(holder, it) }
 
         return card
@@ -2262,6 +2285,7 @@ class MainActivity : SahlActivity() {
                 val initialProg = DownloadProgress(DownloadPhase.DOWNLOADING, percent = 0)
                 queueController.updateActiveProgress(initialProg)
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = initialProg) }
                     renderQueueDock()
                     renderCurrentTab()
@@ -2276,9 +2300,10 @@ class MainActivity : SahlActivity() {
                     onProgress = { prog ->
                         queueController.updateActiveProgress(prog)
                         runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
                             entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = prog) }
-                            // In-place card update — zero full-list rebuilds!
-                            cardHolders[app.packageName]?.let { holder -> bindCardProgress(holder, prog) }
+                            // In-place update across every visible card for this app (e.g. Updates + Recently Released)
+                            cardHolders[app.packageName]?.forEach { holder -> bindCardProgress(holder, prog) }
                             renderQueueDock()
                         }
                     },
@@ -2290,6 +2315,7 @@ class MainActivity : SahlActivity() {
                     val errText = if (wasCancelled) getString(R.string.download_cancelled) else verifyErrorText(dl.error)
                     queueController.finishActive(succeeded = false, cancelled = wasCancelled, errorMessage = errText)
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
                         if (!wasCancelled) Toast.makeText(this, errText, Toast.LENGTH_LONG).show()
                         renderQueueDock()
@@ -2301,8 +2327,9 @@ class MainActivity : SahlActivity() {
                 val installingProg = DownloadProgress(DownloadPhase.INSTALLING, percent = 100)
                 queueController.updateActiveProgress(installingProg)
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = installingProg) }
-                    cardHolders[app.packageName]?.let { holder -> bindCardProgress(holder, installingProg) }
+                    cardHolders[app.packageName]?.forEach { holder -> bindCardProgress(holder, installingProg) }
                     renderQueueDock()
                     val msg = if (dl.shaVerified) {
                         getString(R.string.verified_sha_and_sig)
@@ -2333,6 +2360,7 @@ class MainActivity : SahlActivity() {
                 }
 
                 runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
                     iconCache.remove(app.packageName)
                     entries[app.packageName]?.let { entries[app.packageName] = it.copy(downloadProgress = null) }
                     if (installRes is ApkDownloaderAndInstaller.SessionInstallResult.Failed && !installRes.message.isNullOrBlank()) {
@@ -2344,6 +2372,7 @@ class MainActivity : SahlActivity() {
         } finally {
             queueWorkerRunning.set(false)
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 val snap = queueController.snapshot()
                 // Only show summary banner for multi-item batches or failures
                 showQueueSummary = snap.totalInSession > 1 || snap.failedItems.isNotEmpty()

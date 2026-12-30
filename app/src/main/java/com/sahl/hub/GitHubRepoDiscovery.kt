@@ -82,12 +82,15 @@ object GitHubRepoDiscovery {
         }
 
         if (!result.fromNotModified && result.repos.isNotEmpty()) {
+            val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
+            val dst = File(context.filesDir, CACHE_FILE)
             runCatching {
-                val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
-                val dst = File(context.filesDir, CACHE_FILE)
                 tmp.writeText(serializeCachedJson(result.repos), Charsets.UTF_8)
-                tmp.renameTo(dst)
+                if (!tmp.renameTo(dst)) {
+                    tmp.copyTo(dst, overwrite = true)
+                }
             }
+            if (tmp.exists()) tmp.delete()
             if (!result.newEtag.isNullOrBlank()) {
                 prefs.edit().putString(PREF_ETAG, result.newEtag).apply()
             }

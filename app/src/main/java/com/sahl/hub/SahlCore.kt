@@ -68,6 +68,8 @@ abstract class SahlActivity : Activity() {
     lateinit var p: SahlUi.Palette
         private set
     private var configStamp = ""
+    protected var isRecreatingForConfigChange = false
+        private set
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(SahlUi.localize(newBase))
@@ -96,6 +98,7 @@ abstract class SahlActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (configStamp != currentStamp()) {
+            isRecreatingForConfigChange = true
             recreate()
         }
     }

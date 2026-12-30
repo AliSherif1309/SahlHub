@@ -90,8 +90,14 @@ object CatalogRepository {
 
                 val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
                 val dst = File(context.filesDir, CACHE_FILE)
-                tmp.writeText(body, Charsets.UTF_8)
-                tmp.renameTo(dst)
+                try {
+                    tmp.writeText(body, Charsets.UTF_8)
+                    if (!tmp.renameTo(dst)) {
+                        tmp.copyTo(dst, overwrite = true)
+                    }
+                } finally {
+                    if (tmp.exists()) tmp.delete()
+                }
                 conn.getHeaderField("ETag")?.let { etag ->
                     prefs.edit().putString(PREF_ETAG, etag).apply()
                 }

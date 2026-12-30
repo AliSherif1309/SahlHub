@@ -737,4 +737,120 @@ class SahlHubTests {
         assertFalse(VersionComparator.isSameVersion("1.0", 81, "build-82"))
         assertTrue(VersionComparator.isSameVersion("build-82", 82, "build-82"))
     }
+
+    @Test
+    fun versionComparison_numericSuffixTieBreaker() {
+        assertTrue(VersionComparator.isRemoteNewer("1.3.9-48", 48, "v1.3.9-49"))
+        assertFalse(VersionComparator.isRemoteNewer("1.3.9-49", 49, "v1.3.9-48"))
+        assertFalse(VersionComparator.isRemoteNewer("1.3.9-49", 49, "v1.3.9-49"))
+        assertTrue(VersionComparator.isSameVersion("1.3.9-49", 49, "v1.3.9-49"))
+        assertFalse(VersionComparator.isSameVersion("1.3.9-48", 48, "v1.3.9-49"))
+        // One with suffix and one without remain equal (avoids false update loops)
+        assertFalse(VersionComparator.isRemoteNewer("1.3.9-49", 49, "v1.3.9"))
+        assertTrue(VersionComparator.isSameVersion("1.3.9-49", 49, "v1.3.9"))
+    }
+
+    @Test
+    fun rateLimitActive_shortCircuitsOnlyWhenExhaustedAndResetInFuture() {
+        val now = 1_700_000_000L
+        assertTrue(
+            GitHubReleaseClient.isRateLimitActive(
+                RateLimitInfo(remaining = 0, limit = 60, resetEpochSec = now + 300),
+                nowEpochSec = now,
+            )
+        )
+        assertFalse(
+            GitHubReleaseClient.isRateLimitActive(
+                RateLimitInfo(remaining = 0, limit = 60, resetEpochSec = now - 5),
+                nowEpochSec = now,
+            )
+        )
+        assertFalse(
+            GitHubReleaseClient.isRateLimitActive(
+                RateLimitInfo(remaining = 1, limit = 60, resetEpochSec = now + 300),
+                nowEpochSec = now,
+            )
+        )
+        assertFalse(
+            GitHubReleaseClient.isRateLimitActive(
+                RateLimitInfo(remaining = -1, limit = -1, resetEpochSec = 0L),
+                nowEpochSec = now,
+            )
+        )
+    }
+
+    @Test
+    fun urlAllowlist_blocksPercentEncodedTraversal() {
+        assertFalse(
+            GitHubReleaseClient.isValidAssetUrl(
+                "AliSherif1309/SahlAdhan",
+                "https://github.com/AliSherif1309/SahlAdhan/releases/download/%2e%2e/other.apk",
+            )
+        )
+        assertFalse(
+            GitHubReleaseClient.isValidAssetUrl(
+                "AliSherif1309/SahlAdhan",
+                "https://github.com/AliSherif1309/SahlAdhan/releases/download/v1%2f../other.apk",
+            )
+        )
+        assertFalse(
+            GitHubReleaseClient.isValidAssetUrl(
+                "AliSherif1309/SahlAdhan",
+                "https://github.com/AliSherif1309/SahlAdhan/releases/download/v1%5cother.apk",
+            )
+        )
+    }
+
+    @Test
+    fun parseSha256Sums_supportsBareSingleLineDigest() {
+        val bare = "2db95e10851a5b77fe13631e73b329dfa315dbb06e9265ea071bbbeaa2b4cb1a\n"
+        assertEquals(
+            "2db95e10851a5b77fe13631e73b329dfa315dbb06e9265ea071bbbeaa2b4cb1a",
+            GitHubReleaseClient.parseSha256Sums(bare, "SahlAdhan-v1.82.apk"),
+        )
+    }
+
+    @Test
+    fun shouldClearNotification_preservesAlertDuringTransientOutage() {
+        assertFalse(UpdateCheckWorker.shouldClearNotification(updatesEmpty = false, okCount = 5, errorCount = 0))
+        assertFalse(UpdateCheckWorker.shouldClearNotification(updatesEmpty = true, okCount = 0, errorCount = 3))
+        assertTrue(UpdateCheckWorker.shouldClearNotification(updatesEmpty = true, okCount = 1, errorCount = 2))
+        assertTrue(UpdateCheckWorker.shouldClearNotification(updatesEmpty = true, okCount = 0, errorCount = 0))
+    }
+
+    @Test
+    fun installQueueController_cancelAllAndClearSessionStatsBehavior() {
+        val ctrl = InstallQueueController(selfPackageName = "com.sahl.hub")
+        val a = CatalogApp("a", "com.sahl.a", "AliSherif1309/SahlA", "A", "أ", "", "", "system", "#0B5D4B")
+        val b = CatalogApp("b", "com.sahl.b", "AliSherif1309/SahlB", "B", "ب", "", "", "system", "#0B5D4B")
+
+        ctrl.enqueue(
+            listOf(
+                InstallQueueController.QueueItem(a, sampleRelease(a.repo), isUpdate = false),
+                InstallQueueController.QueueItem(b, sampleRelease(b.repo), isUpdate = false),
+            ),
+            BatchMode.INSTALL,
+        )
+        ctrl.pollNext()
+        ctrl.cancelAll()
+        assertTrue(ctrl.isActiveCancelled())
+        ctrl.clearSessionStats() // must be no-op while active
+        ctrl.finishActive(succeeded = false)
+        assertNull(ctrl.pollNext())
+
+        val afterCancel = ctrl.snapshot()
+        assertFalse(afterCancel.isRunning)
+        assertEquals(2, afterCancel.cancelledCount)
+        assertEquals(0, afterCancel.failedItems.size)
+
+        ctrl.clearSessionStats()
+        assertEquals(0, ctrl.snapshot().cancelledCount)
+    }
+
+    @Test
+    fun repoDiscovery_formatRepoDisplayName() {
+        assertEquals("Sahl Clock", GitHubRepoDiscovery.formatRepoDisplayName("SahlClock"))
+        assertEquals("Sahl TV Launcher", GitHubRepoDiscovery.formatRepoDisplayName("SahlTV-Launcher"))
+        assertEquals("Sahl", GitHubRepoDiscovery.formatRepoDisplayName("Sahl"))
+    }
 }
