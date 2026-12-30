@@ -29,6 +29,7 @@ object GitHubReleaseClient {
     private const val MAX_SHA_BYTES = 64 * 1024
     private val KNOWN_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
     private val SHA_LINE_REGEX = Regex("^([0-9a-fA-F]{64})\\s+\\*?(.+)$")
+    private val BARE_SHA_REGEX = Regex("^([0-9a-fA-F]{64})$")
     private val BODY_SHA_REGEX = Regex("([0-9a-fA-F]{64})")
     private val EXPANDED_ASSET_HREF = Regex("href=\"(/[^\"\\s]+/releases/download/[^\"\\s]+)\"")
 
@@ -61,21 +62,27 @@ object GitHubReleaseClient {
     }
 
     fun saveCachedReleases(context: Context, map: Map<String, ReleaseInfo>) = synchronized(cacheLock) {
+        val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
+        val dst = File(context.filesDir, CACHE_FILE)
         runCatching {
             val root = JSONObject()
             for ((repo, info) in map) {
                 root.put(repo, releaseToJson(info))
             }
-            val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
-            val dst = File(context.filesDir, CACHE_FILE)
             tmp.writeText(root.toString(), Charsets.UTF_8)
-            tmp.renameTo(dst)
+            if (!tmp.renameTo(dst)) {
+                tmp.copyTo(dst, overwrite = true)
+            }
         }
+        if (tmp.exists()) tmp.delete()
     }
 
     fun clearCache(context: Context) = synchronized(cacheLock) {
         File(context.filesDir, CACHE_FILE).delete()
     }
+
+    internal fun isRateLimitActive(info: RateLimitInfo, nowEpochSec: Long): Boolean =
+        info.limit > 0 && info.remaining == 0 && info.resetEpochSec > nowEpochSec
 
     fun fetchLatestRelease(
         context: Context,
@@ -84,54 +91,61 @@ object GitHubReleaseClient {
         supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
     ): FetchOutcome {
         val token = SahlUi.githubToken(context).takeIf { it.isNotBlank() }
+        val nowEpochSec = System.currentTimeMillis() / 1000L
 
         // 1. Primary path: GitHub REST API with ETag conditional request
-        val apiResult = runCatching {
-            val url = "https://api.github.com/repos/${app.repo}/releases/latest"
-            val conn = openConnection(url, accept = "application/vnd.github+json", token = token)
-            if (!cached?.etag.isNullOrBlank()) {
-                conn.setRequestProperty("If-None-Match", cached!!.etag)
-            }
-            try {
-                val code = conn.responseCode
-                captureRateLimit(conn, usedFallback = false)
-                when (code) {
-                    HttpURLConnection.HTTP_NOT_MODIFIED -> {
-                        if (cached != null) {
-                            return@runCatching FetchOutcome(
-                                release = cached.copy(fetchedAtMs = System.currentTimeMillis()),
-                                status = CheckStatus.OK,
-                            )
-                        }
-                        null
-                    }
-                    HttpURLConnection.HTTP_NOT_FOUND -> {
-                        return@runCatching FetchOutcome(null, CheckStatus.NO_RELEASE)
-                    }
-                    HttpURLConnection.HTTP_OK -> {
-                        val body = readBounded(conn, MAX_JSON_BYTES)
-                        val etag = conn.getHeaderField("ETag")
-                        val parsed = parseReleaseApiJson(
-                            repo = app.repo,
-                            json = body,
-                            apkMatch = app.apkMatch,
-                            supportedAbis = supportedAbis,
-                            etag = etag,
-                        ) ?: return@runCatching FetchOutcome(null, CheckStatus.NO_RELEASE)
-
-                        val withSha = populateExpectedSha256(parsed, token)
-                        return@runCatching FetchOutcome(withSha, CheckStatus.OK)
-                    }
-                    403, 429 -> {
-                        // Rate-limited: trigger zero-rate-limit web fallback below
-                        null
-                    }
-                    else -> {
-                        throw IOException("HTTP $code")
-                    }
+        //    Skip immediately to zero-quota web fallback if the API quota is already exhausted.
+        val skipApi = isRateLimitActive(lastRateLimit, nowEpochSec)
+        val apiResult = if (skipApi) {
+            Result.success<FetchOutcome?>(null)
+        } else {
+            runCatching {
+                val url = "https://api.github.com/repos/${app.repo}/releases/latest"
+                val conn = openConnection(url, accept = "application/vnd.github+json", token = token)
+                if (!cached?.etag.isNullOrBlank()) {
+                    conn.setRequestProperty("If-None-Match", cached!!.etag)
                 }
-            } finally {
-                conn.disconnect()
+                try {
+                    val code = conn.responseCode
+                    captureRateLimit(conn, usedFallback = false)
+                    when (code) {
+                        HttpURLConnection.HTTP_NOT_MODIFIED -> {
+                            if (cached != null) {
+                                return@runCatching FetchOutcome(
+                                    release = cached.copy(fetchedAtMs = System.currentTimeMillis()),
+                                    status = CheckStatus.OK,
+                                )
+                            }
+                            null
+                        }
+                        HttpURLConnection.HTTP_NOT_FOUND -> {
+                            return@runCatching FetchOutcome(null, CheckStatus.NO_RELEASE)
+                        }
+                        HttpURLConnection.HTTP_OK -> {
+                            val body = readBounded(conn, MAX_JSON_BYTES)
+                            val etag = conn.getHeaderField("ETag")
+                            val parsed = parseReleaseApiJson(
+                                repo = app.repo,
+                                json = body,
+                                apkMatch = app.apkMatch,
+                                supportedAbis = supportedAbis,
+                                etag = etag,
+                            ) ?: return@runCatching FetchOutcome(null, CheckStatus.NO_RELEASE)
+
+                            val withSha = populateExpectedSha256(parsed, token)
+                            return@runCatching FetchOutcome(withSha, CheckStatus.OK)
+                        }
+                        403, 429 -> {
+                            // Rate-limited: trigger zero-rate-limit web fallback below
+                            null
+                        }
+                        else -> {
+                            throw IOException("HTTP $code")
+                        }
+                    }
+                } finally {
+                    conn.disconnect()
+                }
             }
         }
 
@@ -356,16 +370,23 @@ object GitHubReleaseClient {
      */
     internal fun parseSha256Sums(content: String, apkFileName: String): String? {
         val targetBase = apkFileName.substringAfterLast('/').lowercase()
+        val nonEmptyLines = ArrayList<String>()
 
         for (rawLine in content.lineSequence()) {
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith("#")) continue
+            nonEmptyLines.add(line)
             val m = SHA_LINE_REGEX.matchEntire(line) ?: continue
             val hash = m.groupValues[1].lowercase()
             val fileToken = m.groupValues[2].trim().removePrefix("./").substringAfterLast('/').lowercase()
             if (fileToken == targetBase) {
                 return hash
             }
+        }
+        // Fallback for single-hash `.sha256` files containing only a bare 64-hex digest.
+        if (nonEmptyLines.size == 1) {
+            val bare = BARE_SHA_REGEX.matchEntire(nonEmptyLines[0])
+            if (bare != null) return bare.groupValues[1].lowercase()
         }
         return null
     }
@@ -422,6 +443,7 @@ object GitHubReleaseClient {
 
     internal fun isValidAssetUrl(repo: String, url: String): Boolean = try {
         val u = URI(url)
+        val rawPathLower = u.rawPath.lowercase()
         u.scheme == "https" &&
             u.host.equals("github.com", ignoreCase = true) &&
             u.port == -1 &&
@@ -430,6 +452,9 @@ object GitHubReleaseClient {
             u.fragment == null &&
             u.rawPath.startsWith("/$repo/releases/download/", ignoreCase = true) &&
             !u.rawPath.contains('\\') &&
+            !rawPathLower.contains("%2e") &&
+            !rawPathLower.contains("%2f") &&
+            !rawPathLower.contains("%5c") &&
             u.rawPath.split('/').none { it == "." || it == ".." }
     } catch (_: Exception) {
         false
@@ -452,7 +477,9 @@ object GitHubReleaseClient {
         val tag = try {
             val code = conn.responseCode
             val loc = when {
-                code in 300..399 -> conn.getHeaderField("Location")
+                code in 300..399 -> conn.getHeaderField("Location")?.let { rawLoc ->
+                    runCatching { URI(latestUrl).resolve(rawLoc).toString() }.getOrDefault(rawLoc)
+                }
                 code == 200 -> conn.url?.toString()
                 code == 404 -> return null
                 else -> throw IOException("Web latest HTTP $code")

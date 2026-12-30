@@ -188,6 +188,16 @@ class UpdateCheckWorker(
             }
             return result
         }
+
+        /**
+         * Avoids dismissing an existing valid update notification when background checks fail
+         * transiently (e.g. offline/DNS failure) with zero successful checks.
+         */
+        internal fun shouldClearNotification(
+            updatesEmpty: Boolean,
+            okCount: Int,
+            errorCount: Int,
+        ): Boolean = updatesEmpty && (okCount > 0 || errorCount == 0)
     }
 
     override fun doWork(): Result {
@@ -204,9 +214,16 @@ class UpdateCheckWorker(
 
         val cachedMap = GitHubReleaseClient.loadCachedReleases(ctx).toMutableMap()
         val updates = ArrayList<AppEntryState>()
+        var okCount = 0
+        var errorCount = 0
 
         for ((app, installed) in installedTargets) {
             val outcome = GitHubReleaseClient.fetchLatestRelease(ctx, app, cachedMap[app.repo])
+            when (outcome.status) {
+                CheckStatus.OK, CheckStatus.NO_RELEASE -> okCount++
+                CheckStatus.ERROR -> errorCount++
+                else -> Unit
+            }
             val release = outcome.release
             if (release != null) {
                 cachedMap[app.repo] = release
@@ -222,7 +239,7 @@ class UpdateCheckWorker(
 
         if (updates.isNotEmpty()) {
             UpdateNotifier.notifyUpdates(ctx, updates)
-        } else {
+        } else if (shouldClearNotification(updatesEmpty = true, okCount = okCount, errorCount = errorCount)) {
             UpdateNotifier.clearNotification(ctx)
         }
         return Result.success()

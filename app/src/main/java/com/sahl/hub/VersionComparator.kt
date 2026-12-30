@@ -6,8 +6,22 @@ package com.sahl.hub
  */
 object VersionComparator {
 
-    private val NUMERIC_VERSION = Regex("^[vV]?([0-9]+(?:\\.[0-9]+)*)(?:-[0-9A-Za-z._-]+)?$")
+    private val NUMERIC_VERSION = Regex("^[vV]?([0-9]+(?:\\.[0-9]+)*)(?:-([0-9A-Za-z._-]+))?$")
+    private val NUMERIC_SUFFIX = Regex("^([0-9]+)$")
     private val BUILD_TAG = Regex("^(?:build|rev|r)[-_]?([0-9]+)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * Parses a trailing purely numeric suffix (e.g. `49` from `1.3.9-49`), or null if absent
+     * or non-numeric.
+     */
+    internal fun parseNumericSuffix(raw: String?): Long? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val match = NUMERIC_VERSION.matchEntire(trimmed) ?: return null
+        val suffix = match.groupValues.getOrNull(2).orEmpty()
+        if (suffix.isEmpty()) return null
+        return NUMERIC_SUFFIX.matchEntire(suffix)?.groupValues?.get(1)?.toLongOrNull()
+    }
 
     /**
      * Parses a standard numeric dotted version like `v1.82`, `0.5.0`, or `1.3.9-49` into integer parts.
@@ -57,10 +71,16 @@ object VersionComparator {
         val tag = remoteTag?.trim().orEmpty()
         if (tag.isEmpty()) return false
 
-        // Case 1: Standard dotted version tag (e.g. v1.82, v0.5.0, v1.3.9)
+        // Case 1: Standard dotted version tag (e.g. v1.82, v0.5.0, v1.3.9, v1.3.9-49)
         val dottedCmp = compareDotted(tag, installedVersionName)
         if (dottedCmp != null) {
-            return dottedCmp > 0
+            if (dottedCmp != 0) return dottedCmp > 0
+            val remoteSuffix = parseNumericSuffix(tag)
+            val installedSuffix = parseNumericSuffix(installedVersionName)
+            if (remoteSuffix != null && installedSuffix != null) {
+                return remoteSuffix > installedSuffix
+            }
+            return false
         }
 
         // Case 2: Build-number tag (e.g. build-82 for SahlTV-Launcher)
@@ -96,7 +116,13 @@ object VersionComparator {
 
         val dottedCmp = compareDotted(tag, installedVersionName)
         if (dottedCmp != null) {
-            return dottedCmp == 0
+            if (dottedCmp != 0) return false
+            val remoteSuffix = parseNumericSuffix(tag)
+            val installedSuffix = parseNumericSuffix(installedVersionName)
+            if (remoteSuffix != null && installedSuffix != null) {
+                return remoteSuffix == installedSuffix
+            }
+            return true
         }
 
         val remoteBuild = parseBuildNumber(tag)

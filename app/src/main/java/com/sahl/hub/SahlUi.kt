@@ -411,6 +411,7 @@ object SahlUi {
             val strokePx = if (checked) dpf(context, 1.5f) else dp(context, 1)
             background = shape(trackFill, trackH / 2, strokePx, trackStroke)
             thumb.background = oval(Color.WHITE)
+            isSelected = checked
 
             val rtl = isArabic(context)
             val travel = (trackW - thumbSize - pad * 2).toFloat()
@@ -530,6 +531,7 @@ object SahlUi {
         applyFont(outer)
 
         val maxHeight = (ctx.resources.displayMetrics.heightPixels * 0.86f).toInt()
+        var topInsetPx = 0
         val wrapper = FrameLayout(ctx).apply {
             addView(outer, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
@@ -548,6 +550,8 @@ object SahlUi {
                         WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
                     )
                     val ime = insets.getInsets(WindowInsets.Type.ime())
+                    topInsetPx = bars.top
+                    wrapper.setPadding(0, bars.top, 0, 0)
                     outer.setPadding(
                         dp(ctx, 20) + bars.left,
                         dp(ctx, 10),
@@ -560,9 +564,10 @@ object SahlUi {
             }
         }
         wrapper.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (outer.height > maxHeight) {
+            val effectiveMax = (maxHeight - topInsetPx).coerceAtLeast(dp(ctx, 260))
+            if (outer.height > effectiveMax) {
                 val lp = scroll.layoutParams
-                lp.height = (maxHeight - dp(ctx, 56)).coerceAtLeast(dp(ctx, 220))
+                lp.height = (effectiveMax - dp(ctx, 56)).coerceAtLeast(dp(ctx, 220))
                 scroll.layoutParams = lp
             }
         }
@@ -604,6 +609,7 @@ object SahlUi {
 
         private fun render() {
             val r = dp(context, 7)
+            isSelected = checked
             if (checked) {
                 background = shape(p.primaryFill, r, dpf(context, 1.3f), p.gold)
                 icon.imageTintList = ColorStateList.valueOf(Color.WHITE)
