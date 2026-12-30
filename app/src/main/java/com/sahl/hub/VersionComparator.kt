@@ -82,6 +82,39 @@ object VersionComparator {
             !cleanInstalled.equals(cleanRemote, ignoreCase = true)
     }
 
+    /**
+     * Returns true when [remoteTag] represents the same release as the installed app,
+     * supporting both dotted semver tags (`v1.82`) and build-number tags (`build-82`).
+     */
+    fun isSameVersion(
+        installedVersionName: String?,
+        installedVersionCode: Long,
+        remoteTag: String?,
+    ): Boolean {
+        val tag = remoteTag?.trim().orEmpty()
+        if (tag.isEmpty()) return false
+
+        val dottedCmp = compareDotted(tag, installedVersionName)
+        if (dottedCmp != null) {
+            return dottedCmp == 0
+        }
+
+        val remoteBuild = parseBuildNumber(tag)
+        if (remoteBuild != null) {
+            val installedBuild = parseBuildNumber(installedVersionName)
+            if (installedBuild != null) {
+                return remoteBuild == installedBuild
+            }
+            if (installedVersionCode > 0L) {
+                return remoteBuild == installedVersionCode
+            }
+        }
+
+        val cleanInstalled = installedVersionName?.trim()?.removePrefix("v")?.removePrefix("V").orEmpty()
+        val cleanRemote = tag.removePrefix("v").removePrefix("V")
+        return cleanInstalled.isNotEmpty() && cleanInstalled.equals(cleanRemote, ignoreCase = true)
+    }
+
     fun formatTagDisplay(tag: String): String {
         val t = tag.trim()
         return if (t.startsWith("v", ignoreCase = true) || t.startsWith("build", ignoreCase = true)) t else "v$t"

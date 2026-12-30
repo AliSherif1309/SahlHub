@@ -69,7 +69,7 @@ object CatalogRepository {
             val conn = (URL(REMOTE_CATALOG_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
                 setRequestProperty("User-Agent", "SahlHub-Android/${BuildConfig.VERSION_NAME}")
                 setRequestProperty("Accept", "application/json")
                 if (!savedEtag.isNullOrBlank()) {
@@ -88,7 +88,10 @@ object CatalogRepository {
                 val remote = parseCatalogJson(body, fromRemote = true)
                 if (remote.apps.isEmpty()) return@runCatching local
 
-                File(context.filesDir, CACHE_FILE).writeText(body, Charsets.UTF_8)
+                val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
+                val dst = File(context.filesDir, CACHE_FILE)
+                tmp.writeText(body, Charsets.UTF_8)
+                tmp.renameTo(dst)
                 conn.getHeaderField("ETag")?.let { etag ->
                     prefs.edit().putString(PREF_ETAG, etag).apply()
                 }
