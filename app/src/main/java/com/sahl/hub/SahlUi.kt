@@ -470,6 +470,22 @@ object SahlUi {
         d.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setLayout((ctx.resources.displayMetrics.widthPixels * 0.92f).toInt(), WRAP_CONTENT)
+            if (Build.VERSION.SDK_INT >= 30) {
+                decorView.setOnApplyWindowInsetsListener { _, insets ->
+                    val bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                    )
+                    val ime = insets.getInsets(WindowInsets.Type.ime())
+                    scroll.setPadding(
+                        bars.left,
+                        bars.top,
+                        bars.right,
+                        maxOf(bars.bottom, ime.bottom),
+                    )
+                    insets
+                }
+                decorView.requestApplyInsets()
+            }
         }
         return d
     }
@@ -527,11 +543,20 @@ object SahlUi {
             }
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             if (Build.VERSION.SDK_INT >= 30) {
-                decorView.setOnApplyWindowInsetsListener { v, insets ->
-                    val nav = insets.getInsets(WindowInsets.Type.navigationBars())
-                    outer.setPadding(dp(ctx, 20), dp(ctx, 10), dp(ctx, 20), dp(ctx, 22) + nav.bottom)
+                decorView.setOnApplyWindowInsetsListener { _, insets ->
+                    val bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                    )
+                    val ime = insets.getInsets(WindowInsets.Type.ime())
+                    outer.setPadding(
+                        dp(ctx, 20) + bars.left,
+                        dp(ctx, 10),
+                        dp(ctx, 20) + bars.right,
+                        dp(ctx, 22) + maxOf(bars.bottom, ime.bottom),
+                    )
                     insets
                 }
+                decorView.requestApplyInsets()
             }
         }
         wrapper.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->

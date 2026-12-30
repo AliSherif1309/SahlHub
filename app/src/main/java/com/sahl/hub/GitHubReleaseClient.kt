@@ -147,7 +147,7 @@ object GitHubReleaseClient {
             lastRateLimit = lastRateLimit.copy(usedWebFallback = true)
             val rel = webResult.getOrNull()
             return if (rel != null) {
-                FetchOutcome(rel, CheckStatus.OK)
+                FetchOutcome(mergeWebFallbackWithCache(rel, cached), CheckStatus.OK)
             } else {
                 FetchOutcome(null, CheckStatus.NO_RELEASE)
             }
@@ -371,14 +371,48 @@ object GitHubReleaseClient {
     }
 
     /**
+     * Preserves cached release metadata (notes, size, publishedAt, ETag, checksum) when the
+     * zero-quota HTML web fallback resolves the exact same tag.
+     */
+    internal fun mergeWebFallbackWithCache(fallback: ReleaseInfo, cached: ReleaseInfo?): ReleaseInfo {
+        if (cached == null || !cached.tagName.equals(fallback.tagName, ignoreCase = true)) {
+            return fallback
+        }
+        return fallback.copy(
+            releaseName = fallback.releaseName.takeIf { it.isNotBlank() && it != fallback.tagName } ?: cached.releaseName,
+            apkSizeBytes = if (fallback.apkSizeBytes > 0L) fallback.apkSizeBytes else cached.apkSizeBytes,
+            expectedSha256 = fallback.expectedSha256 ?: cached.expectedSha256,
+            releaseNotes = fallback.releaseNotes.ifBlank { cached.releaseNotes },
+            publishedAt = fallback.publishedAt.ifBlank { cached.publishedAt },
+            etag = fallback.etag ?: cached.etag,
+        )
+    }
+
+    /**
      * Extracts a SHA-256 digest printed in the release body markdown (e.g.
      * `**SHA-256 (`SahlAdhan-v1.82.apk`):** `c198b5...``).
+     *
+     * Prefers a line referencing [apkFileName] directly so multi-APK releases never pick another
+     * APK's digest. Only falls back to a generic SHA-256 line when no other `.apk` is named on it.
      */
     internal fun extractShaFromBody(body: String, apkFileName: String): String? {
         if (body.isBlank()) return null
         val lowerApk = apkFileName.lowercase()
-        for (line in body.lineSequence()) {
-            if (line.lowercase().contains(lowerApk) || line.contains("sha-256", ignoreCase = true) || line.contains("sha256", ignoreCase = true)) {
+        val lines = body.lineSequence().toList()
+
+        // Pass 1: exact APK filename match on the same line
+        for (line in lines) {
+            if (line.lowercase().contains(lowerApk)) {
+                val match = BODY_SHA_REGEX.find(line)
+                if (match != null) return match.groupValues[1].lowercase()
+            }
+        }
+
+        // Pass 2: generic SHA-256 line only if it does not refer to a different .apk file
+        for (line in lines) {
+            val lower = line.lowercase()
+            val mentionsSha = lower.contains("sha-256") || lower.contains("sha256")
+            if (mentionsSha && !lower.contains(".apk")) {
                 val match = BODY_SHA_REGEX.find(line)
                 if (match != null) return match.groupValues[1].lowercase()
             }

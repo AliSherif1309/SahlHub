@@ -1595,6 +1595,7 @@ class MainActivity : SahlActivity() {
             "productivity" -> getString(R.string.cat_productivity)
             "media" -> getString(R.string.cat_media)
             "system" -> getString(R.string.cat_system)
+            "tv" -> getString(R.string.cat_tv)
             else -> app.category
         }
         val badgesRow = LinearLayout(this).apply {
@@ -1844,7 +1845,11 @@ class MainActivity : SahlActivity() {
                         top.addView(tagCol)
 
                         val isCurrent = state.installed.isInstalled &&
-                            VersionComparator.compareDotted(state.installed.versionName, hRel.tagName) == 0
+                            VersionComparator.isSameVersion(
+                                installedVersionName = state.installed.versionName,
+                                installedVersionCode = state.installed.versionCode,
+                                remoteTag = hRel.tagName,
+                            )
                         if (isCurrent) {
                             top.addView(SahlUi.badge(this, getString(R.string.current_version_badge), p.greenSoft, p.green))
                         } else {

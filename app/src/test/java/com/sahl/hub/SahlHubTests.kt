@@ -682,4 +682,59 @@ class SahlHubTests {
         assertEquals("v1.5", parsed[0].tagName)
         assertEquals("v1.4", parsed[1].tagName)
     }
+
+    @Test
+    fun extractShaFromBody_multiApkMatchesExactFilenameAndDoesNotCrossMatch() {
+        val armSha = "1111111111111111111111111111111111111111111111111111111111111111"
+        val univSha = "2222222222222222222222222222222222222222222222222222222222222222"
+        val body = """
+            Release notes
+            **SHA-256 (`SahlPDF-arm64-v8a-v1.130.apk`):** `$armSha`
+            **SHA-256 (`SahlPDF-v1.130.apk`):** `$univSha`
+        """.trimIndent()
+        assertEquals(univSha, GitHubReleaseClient.extractShaFromBody(body, "SahlPDF-v1.130.apk"))
+        assertEquals(armSha, GitHubReleaseClient.extractShaFromBody(body, "SahlPDF-arm64-v8a-v1.130.apk"))
+        assertNull(GitHubReleaseClient.extractShaFromBody(body, "SahlPDF-x86_64-v1.130.apk"))
+
+        val genericBody = "Improvements\n\nSHA-256: `$univSha`"
+        assertEquals(univSha, GitHubReleaseClient.extractShaFromBody(genericBody, "AnyApp.apk"))
+    }
+
+    @Test
+    fun mergeWebFallbackWithCache_preservesRichMetadataForSameTagOnly() {
+        val cached = sampleRelease("AliSherif1309/SahlNotes", tag = "v2.0", notes = "Big release notes")
+            .copy(apkSizeBytes = 7_500_000L, etag = "\"etag-v2\"", expectedSha256 = "abc123")
+        val sameTagFallback = cached.copy(
+            releaseName = "v2.0",
+            apkSizeBytes = 0L,
+            expectedSha256 = null,
+            releaseNotes = "",
+            publishedAt = "",
+            etag = null,
+        )
+        val merged = GitHubReleaseClient.mergeWebFallbackWithCache(sameTagFallback, cached)
+        assertEquals("Big release notes", merged.releaseNotes)
+        assertEquals(7_500_000L, merged.apkSizeBytes)
+        assertEquals("2026-12-25T12:00:00Z", merged.publishedAt)
+        assertEquals("\"etag-v2\"", merged.etag)
+        assertEquals("abc123", merged.expectedSha256)
+
+        val newerTagFallback = sameTagFallback.copy(tagName = "v2.1", releaseName = "v2.1")
+        val notMerged = GitHubReleaseClient.mergeWebFallbackWithCache(newerTagFallback, cached)
+        assertEquals("", notMerged.releaseNotes)
+        assertEquals(0L, notMerged.apkSizeBytes)
+        assertNull(notMerged.etag)
+    }
+
+    @Test
+    fun versionComparison_isSameVersionAndPatchBumpEdgeCases() {
+        assertTrue(VersionComparator.isSameVersion("1.82", 82, "v1.82"))
+        assertTrue(VersionComparator.isSameVersion("2.0", 6, "v2.0.0"))
+        assertFalse(VersionComparator.isSameVersion("2.0", 6, "v2.0.1"))
+        assertTrue(VersionComparator.isRemoteNewer("2.0", 6, "v2.0.1"))
+
+        assertTrue(VersionComparator.isSameVersion("1.0", 82, "build-82"))
+        assertFalse(VersionComparator.isSameVersion("1.0", 81, "build-82"))
+        assertTrue(VersionComparator.isSameVersion("build-82", 82, "build-82"))
+    }
 }
